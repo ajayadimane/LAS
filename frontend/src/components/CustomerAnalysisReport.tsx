@@ -7,7 +7,7 @@ import {
   useMyServiceReportSummary,
 } from "@/api/customer";
 import { ApiError } from "@/api/client";
-import type { CustomerService } from "@/api/services";
+import { dueCode, type CustomerService } from "@/api/services";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { ReportPaymentDue } from "@/components/ReportPaymentDue";
 import { ReportSummarySection } from "@/components/ReportSummarySection";
@@ -15,10 +15,7 @@ import { UpiQr, upiLink } from "@/components/ui/UpiQr";
 import { UPI_ID } from "@/data/catalog";
 import { Icon } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { useSubServices } from "@/api/subServices";
-import { SubServicesPanel, reanalysisDueCodes } from "@/components/SubServicesPanel";
-
-const SCOPE = { viewer: "customer" } as const;
+import { SubServicesPanel } from "@/components/SubServicesPanel";
 
 /**
  * The customer-facing mirror of AnalysisReportCard (BD's customer preview):
@@ -36,11 +33,8 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
   const [showAnnexures, setShowAnnexures] = useState(false);
   const annexures = useMyServiceReportAnnexures(service.code, enabled && showAnnexures);
   const dues = useMyDues();
-  const subServices = useSubServices(SCOPE, enabled);
-  // The report's latest version may be locked by an unpaid Pay later reanalysis too.
-  const owedCodes = [service.code, ...reanalysisDueCodes(subServices.data, service.code)];
-  const owedItems = dues.data?.dues.filter((d) => owedCodes.includes(d.code)) ?? [];
-  const owed = owedItems.length ? owedItems.reduce((sum, d) => sum + d.amount, 0) : null;
+  // A follow-up's round (DPR Reanalysis) is owed under its own code.
+  const owed = dues.data?.dues.find((d) => d.code === dueCode(service))?.amount ?? null;
   if (!enabled) return null;
 
   return (
@@ -97,7 +91,7 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
         }
       />
 
-      <SubServicesPanel scope={SCOPE} parentCode={service.code} />
+      <SubServicesPanel scope={{ viewer: "customer" }} parent={service} />
     </div>
   );
 }

@@ -41,7 +41,16 @@ PASSWORD = "demo123"
 BD_GROUP = "LAS.admin"
 CUSTOMER_GROUP = "LAS.enduser"
 
-SERVICE_FIELDS = ["DPR_Creation", "DPR_Analysis", "GeoCheck", "Doc_Verification"]
+SERVICE_FIELDS = [
+    "DPR_Creation",
+    "DPR_Analysis",
+    "GeoCheck",
+    "Doc_Verification",
+    # Follow-ups to a ready DPR Analysis report (user, 2026-11-30): seeded as
+    # if the fields were created and backfilled on every person.
+    "DPR_Reanalysis",
+    "DPR_Correction",
+]
 SUFFIXES = ["_Payment", "_PayMode", "_TxnId", "_Doc"]
 EXTRA_FIELDS = [
     "Doc_Status",
@@ -50,6 +59,9 @@ EXTRA_FIELDS = [
     "BankName",
     "Project_Name",
     "DPR_ANALYSIS_Report",
+    "DPR_Reanalysis_Report",
+    "DPR_Reanalysis_Round",
+    "DPR_Correction_Round",
 ]
 ALL_FIELDS = (
     SERVICE_FIELDS + [f + s for f in SERVICE_FIELDS for s in SUFFIXES] + EXTRA_FIELDS

@@ -19,22 +19,6 @@ class ServiceDetail(BaseModel):
     max_length: int = Field(default=100, ge=1, le=500)
 
 
-class SubServiceConfig(BaseModel):
-    """A follow-up to a reporting service, offered once its report is ready
-    (user, 2026-11-30): DPR Reanalysis reruns the analysis on a revised DPR;
-    DPR Correction is done by the LAS team, who upload the corrected DPR.
-    Paid like a service (Pay now / Pay later, no joining fee), but tracked in
-    our Postgres (app/services/sub_services.py), not vendor custom fields."""
-
-    code: str = Field(pattern=r"^[A-Z][A-Z0-9_]*$")
-    name: str
-    fee: int = Field(ge=0)
-    description: str = ""
-    # The service whose ready report unlocks this one.
-    parent: str
-    kind: Literal["reanalysis", "correction"]
-
-
 class ServiceConfig(BaseModel):
     """One LAS service the dashboard sells. Fees are whole rupees.
 
@@ -59,10 +43,23 @@ class ServiceConfig(BaseModel):
     # back to this person custom field and the service status becomes
     # "Report ready" (user, 2026-11-16). None = no report.
     report_field_id: str | None = None
+    # A follow-up to `parent`'s ready report (user, 2026-11-30): offered only
+    # once the parent is "Report ready", never in the normal service list.
+    # "reanalysis": a revised DPR is analysed again (its own report series).
+    # "correction": the LAS team corrects the DPR and delivers it in F_Doc.
+    parent: str | None = None
+    follow_up: Literal["reanalysis", "correction"] | None = None
+    # Repeatable: may be ordered again once done. Each order is a round,
+    # counted in this field; the other fields describe the latest round.
+    round_field_id: str | None = None
 
     @property
     def reports(self) -> bool:
         return bool(self.field_id and self.report_field_id)
+
+    @property
+    def repeatable(self) -> bool:
+        return bool(self.round_field_id)
 
 
 DEFAULT_SERVICES = [
@@ -115,27 +112,31 @@ DEFAULT_SERVICES = [
         description="Validate the third-party quotation.",
         field_id="Doc_Verification",
     ),
-]
-
-
-DEFAULT_SUB_SERVICES = [
-    SubServiceConfig(
+    # Follow-ups to a ready DPR Analysis report (user, 2026-11-30). Their
+    # iWallet fields are created by the user: F, F_Payment, F_PayMode,
+    # F_TxnId, F_Doc, F_Round, and DPR_Reanalysis_Report.
+    ServiceConfig(
         code="DPR_REANALYSIS",
         name="DPR Reanalysis",
         fee=500,
-        description="Upload the revised DPR and we analyse it again: a new "
-        "report version, the earlier ones kept.",
+        description="Upload the revised DPR and we analyse it again, with its "
+        "own report.",
+        field_id="DPR_Reanalysis",
+        report_field_id="DPR_Reanalysis_Report",
+        round_field_id="DPR_Reanalysis_Round",
         parent="DPR_ANALYSIS",
-        kind="reanalysis",
+        follow_up="reanalysis",
     ),
-    SubServiceConfig(
+    ServiceConfig(
         code="DPR_CORRECTION",
         name="DPR Correction",
         fee=1500,
         description="Our team corrects the DPR against the report's findings "
         "and sends you the corrected DPR.",
+        field_id="DPR_Correction",
+        round_field_id="DPR_Correction_Round",
         parent="DPR_ANALYSIS",
-        kind="correction",
+        follow_up="correction",
     ),
 ]
 
@@ -422,6 +423,8 @@ class Settings(BaseSettings):
     service_approved_value: str = "Approved"
     service_rejected_value: str = "Rejected"
     service_report_ready_value: str = "Report ready"
+    # DPR Correction: the corrected DPR is in its F_Doc.
+    service_delivered_value: str = "Delivered"
     # Payment, per service (<field>_Payment) and summarised in Payment_Status.
     payment_status_paid: str = "Paid"
     # Written before a pay-later transfer, so a second payment is refused
@@ -467,17 +470,10 @@ class Settings(BaseSettings):
         default_factory=lambda: [s.model_copy() for s in DEFAULT_SERVICES]
     )
     joining_fee: int = 295
-    # Follow-ups to a ready report (DPR Reanalysis, DPR Correction). Override
-    # with a JSON list in the SUB_SERVICES env var.
-    sub_services: list[SubServiceConfig] = Field(
-        default_factory=lambda: [s.model_copy() for s in DEFAULT_SUB_SERVICES]
-    )
-    # The LAS team's key for uploading a corrected DPR
-    # (PUT /internal/v1/dpr-corrections/{order_id}/deliverable). None = that
+    # The LAS team's key for uploading a corrected DPR (DPR Correction):
+    # PUT /internal/v1/dpr-corrections/{person_id}/deliverable. None = that
     # route is off; scripts/deliver_dpr_correction.py works without it.
     dpr_correction_api_key: SecretStr | None = None
-    # A corrected DPR may be larger than a customer upload.
-    dpr_correction_max_bytes: int = 20 * 1024 * 1024
     # Who verifies the borrower's documents (KYC, land records, credit
     # bureau) and under which of our services. The DPR analysis never does;
     # every CAM says so, with this provider, service and its fee.

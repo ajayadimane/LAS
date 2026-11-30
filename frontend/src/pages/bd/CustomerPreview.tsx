@@ -2,8 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useBdCustomer } from "@/api/bd";
 import { ApiError } from "@/api/client";
-import { useCustomerServices } from "@/api/services";
-import { useSubServices } from "@/api/subServices";
+import { mainServices, useCustomerServices } from "@/api/services";
 import { useSession } from "@/auth/AuthContext";
 import { AnalysisReportCard } from "@/components/AnalysisReport";
 import { PaymentsTable, usePayments } from "@/components/PaymentsTable";
@@ -50,11 +49,7 @@ export default function CustomerPreview() {
   const [editing, setEditing] = useState(false);
   const payments = useCustomerServices(session.userId, customer?.person_id ?? null);
   // DPR Reanalysis / Correction the customer asked for, waiting for this BD.
-  const subServices = useSubServices(
-    { viewer: "bd", bdId: session.userId, personId: customer?.person_id ?? "" },
-    !!customer?.person_id,
-  );
-  const waiting = subServices.data?.orders.filter((o) => o.status === "AWAITING_BD") ?? [];
+  const waiting = payments.data?.services.filter((sv) => sv.parent && sv.requested) ?? [];
   const { totalPaid } = usePayments(payments.data);
   const notFound = query.error instanceof ApiError && query.error.status === 404;
 
@@ -86,8 +81,11 @@ export default function CustomerPreview() {
   const docs = readDocsColumn(customer.doc_status, customer.services);
   const n = customer.services.length;
 
-  const paid = payments.data?.services.filter((sv) => sv.opted) ?? [];
+  // The steps track the customer's own services; report follow-ups come after.
+  const paid = mainServices(payments.data?.services ?? []).filter((sv) => sv.opted);
   const withDocs = paid.filter((sv) => sv.document);
+  // Every report, a DPR Reanalysis's included (a correction's document is the corrected DPR).
+  const reports = (payments.data?.services ?? []).filter((sv) => sv.opted && sv.document && sv.follow_up !== "correction");
   // Real progress, not where the BD is looking: details are always done once registered.
   const completed = paid.length === 0 ? 1 : withDocs.length === 0 ? 2 : 3;
 
@@ -187,10 +185,10 @@ export default function CustomerPreview() {
 
       {step === 4 && customer.person_id && (
         <div className="mt-6 space-y-5">
-          {withDocs.length === 0 ? (
+          {reports.length === 0 ? (
             <SectionCard step={4} title="Analysis" subtitle="Reports appear here once a document has been uploaded for a paid service." />
           ) : (
-            withDocs.map((sv) => <AnalysisReportCard key={sv.code} bdId={session.userId} personId={customer.person_id!} service={sv} />)
+            reports.map((sv) => <AnalysisReportCard key={sv.code} bdId={session.userId} personId={customer.person_id!} service={sv} />)
           )}
         </div>
       )}

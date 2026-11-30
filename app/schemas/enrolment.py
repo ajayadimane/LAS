@@ -51,6 +51,13 @@ class CatalogService(BaseModel):
         description="Asked for when the service is chosen; send with the "
         "payment or request.",
     )
+    parent: str | None = Field(
+        default=None,
+        description="A follow-up to this service's ready report (DPR "
+        "Reanalysis, DPR Correction): offered only once its report is ready, "
+        "never in the normal service list.",
+    )
+    follow_up: Literal["reanalysis", "correction"] | None = None
 
 
 class Catalog(BaseModel):
@@ -88,6 +95,18 @@ class CustomerService(BaseModel):
     )
     details: list[ServiceDetailValue] = Field(
         default_factory=list, description="What was given when it was chosen."
+    )
+    parent: str | None = Field(
+        default=None,
+        description="A follow-up to this service's ready report (DPR "
+        "Reanalysis, DPR Correction): offered only once its report is ready, "
+        "never in the normal service list.",
+    )
+    follow_up: Literal["reanalysis", "correction"] | None = None
+    round: int | None = Field(
+        default=None,
+        description="Repeatable follow-ups: the latest order (1, 2, ...); the "
+        "other fields describe it. Its due code is `<code>#<round>`.",
     )
 
 

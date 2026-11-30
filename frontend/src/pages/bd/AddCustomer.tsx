@@ -4,7 +4,7 @@ import { useCreateCustomer, useCreateLogin, useOpenWallet, type CreateCustomerIn
 import { ApiError } from "@/api/client";
 import { proves, useOtpSettings, type OtpProof } from "@/api/otp";
 import { useSession } from "@/auth/AuthContext";
-import { useCustomerServices } from "@/api/services";
+import { mainServices, useCustomerServices } from "@/api/services";
 import { AnalysisReportCard } from "@/components/AnalysisReport";
 import { OtpVerify } from "@/components/OtpVerify";
 import { Button } from "@/components/ui/Button";
@@ -139,7 +139,7 @@ export default function AddCustomer() {
     });
 
   const services = useCustomerServices(session.userId, walletReady ? personId : null);
-  const paid = services.data?.services.filter((sv) => sv.opted) ?? [];
+  const paid = mainServices(services.data?.services ?? []).filter((sv) => sv.opted);
   const withDocs = paid.filter((sv) => sv.document);
   // How far the wizard may go: services need the wallet, uploads a paid service, analysis a document.
   const reachable = !walletReady ? 1 : paid.length === 0 ? 2 : withDocs.length === 0 ? 3 : 4;

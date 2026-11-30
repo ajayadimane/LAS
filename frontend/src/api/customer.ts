@@ -68,6 +68,19 @@ export const useRequestServices = () => {
   });
 };
 
+/** Upload and queue its DPR analysis (DPR Reanalysis' revised DPR). */
+export const useUploadMyDocumentForAnalysis = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ code, file }: { code: string; file: File }) =>
+      api.put<unknown>(
+        `customer/services/${encodeURIComponent(code)}/document-with-analysis?filename=${encodeURIComponent(file.name)}`,
+        file,
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["customer"] }),
+  });
+};
+
 export const useUploadMyDocument = () => {
   const queryClient = useQueryClient();
   return useMutation({

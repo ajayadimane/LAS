@@ -98,6 +98,8 @@ def test_registers_then_opens_the_wallet(client, vendor):
                 "DPR_Analysis",
                 "GeoCheck",
                 "Doc_Verification",
+                "DPR_Reanalysis",
+                "DPR_Correction",
             )
             for f in (
                 service,
@@ -110,6 +112,9 @@ def test_registers_then_opens_the_wallet(client, vendor):
         # The DPR Analysis report (it produces one): the field must exist on
         # the person from registration -- the vendor never adds one later.
         | {"DPR_ANALYSIS_Report": "NA"}
+        # The follow-ups' own report and round fields (user, 2026-11-30).
+        | {"DPR_Reanalysis_Report": "NA"}
+        | {"DPR_Reanalysis_Round": "NA", "DPR_Correction_Round": "NA"}
         # DPR Analysis details: sent now, since the vendor never adds a
         # field to an existing person.
         | {"BankName": "NA", "Project_Name": "NA"}

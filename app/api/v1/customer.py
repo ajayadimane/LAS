@@ -42,6 +42,7 @@ from app.services.dpr_agentic.report_http import (
 from app.services.dpr_agentic.schemas import AnalysisResult, Finding
 from app.services.dues import outstanding
 from app.services.enrolment import (
+    DocumentLockedError,
     DocumentNotAllowedError,
     DocumentNotStoredError,
     EnrolmentService,
@@ -171,6 +172,16 @@ async def download_my_document(
     except DocumentNotStoredError:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, "No document uploaded for this service."
+        ) from None
+    except DocumentLockedError:
+        # DPR Correction bought with Pay later: the corrected DPR opens once
+        # the customer has paid (the BD confirms it, as for reports).
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            {
+                "detail": "Available once the customer has paid for it.",
+                "reasons": ["CUSTOMER_PAYMENT_DUE"],
+            },
         ) from None
 
 

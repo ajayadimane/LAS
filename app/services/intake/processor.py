@@ -40,7 +40,7 @@ from app.services.documents import (
 )
 from app.services.dpr_agentic.document_queue import _project_context, queue_analysis
 from app.services.dpr_agentic.report_store import get_report, get_report_pdf
-from app.services.dues import is_settled, outstanding, requeue_report_sync
+from app.services.dues import is_owed, outstanding, requeue_report_sync
 from app.services.dues import settle as dues_settle
 from app.services.enrolment import (
     DocumentNotAllowedError,
@@ -62,8 +62,7 @@ from app.services.intake.vendor_session import (
     IntakeVendorSession,
 )
 from app.services.mailer import Mail, Mailer, MailNotConfiguredError, MailSendError
-from app.services.service_fields import ServiceFields, field_value, same
-from app.services.sub_services import order_for_run, run_payment_due
+from app.services.service_fields import ServiceFields, due_code
 
 logger = get_logger(__name__)
 
@@ -189,22 +188,13 @@ class IntakeProcessor:
             " ".join(p for p in (person.first_name, person.last_name) if p) or person_id
         )
         changes = {fields.status: self._settings.service_report_ready_value}
-        order_due = await asyncio.to_thread(run_payment_due, engine, item.run_id)
-        if order_due or await self._payment_due(person_id, code, values, fields):
+        if await self._payment_due(person_id, svc, values):
             # Pay later, customer not paid yet: the report is locked, so its
             # PDF is held back from the wallet; re-synced once settled.
             await self._enrolment._write(person_id, values, changes, ctx)  # noqa: SLF001
             owed = await outstanding(self._enrolment, engine, person_id, None, ctx)
-            order = (
-                await asyncio.to_thread(order_for_run, engine, item.run_id)
-                if order_due
-                else None
-            )
-            amount = (
-                order.amount
-                if order is not None
-                else next((i.amount for i in owed if i.code == code), svc.fee)
-            )
+            due = due_code(svc, values)
+            amount = next((i.amount for i in owed if i.code == due), svc.fee)
             emailed = await self._email_bd(
                 person_id,
                 person.broker_id,
@@ -280,13 +270,11 @@ class IntakeProcessor:
         )
         return outcome, emailed
 
-    async def _payment_due(self, person_id: str, code: str, values, fields) -> bool:
+    async def _payment_due(self, person_id: str, svc, values) -> bool:
         """Pay later and the customer has not paid yet (app/services/dues.py)."""
-        mode = field_value(values.get(fields.pay_mode))
-        if not same(mode, self._settings.payment_mode_pay_later):
-            return False
+        view = self._enrolment._view(values, svc)  # noqa: SLF001
         engine = self._dpr_engine or self._engine
-        return not await asyncio.to_thread(is_settled, engine, person_id, code)
+        return await asyncio.to_thread(is_owed, engine, person_id, view, self._settings)
 
     async def _send_plain(self, to: str, mail: Mail) -> bool:
         try:

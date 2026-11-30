@@ -35,6 +35,22 @@ def _project_context(svc, values: dict[str, str]) -> dict[str, str]:
     return out
 
 
+def _analysed_before(engine, refs: list[str], sha: str) -> bool:
+    from sqlalchemy import text
+
+    with engine.connect() as conn:
+        return (
+            conn.execute(
+                text(
+                    "SELECT 1 FROM dpr_analysis_runs WHERE source_reference = "
+                    "ANY(:refs) AND document_sha256 = :sha"
+                ),
+                {"refs": refs, "sha": sha},
+            ).first()
+            is not None
+        )
+
+
 def queue_analysis(
     engine,
     settings: Settings,
@@ -126,6 +142,17 @@ async def upload_and_queue_analysis(
 
     file = await read_upload(request, filename, settings)
     source_ref = f"wallet-person-custom-field:{person_id}:{code}"
+    engine = request.app.state.dpr_engine
+    # DPR Reanalysis: the parent's bank and project (not asked again), and a
+    # revised DPR -- the very file analysed before would only repeat a report.
+    context_svc = service._service(svc.parent) if svc.parent else svc  # noqa: SLF001
+    if svc.parent and engine is not None:
+        sha = hashlib.sha256(file.data).hexdigest()
+        refs = [source_ref, f"wallet-person-custom-field:{person_id}:{svc.parent}"]
+        if _analysed_before(engine, refs, sha):
+            raise DocumentNotAllowedError(
+                "This exact DPR was analysed already. Upload the revised DPR."
+            )
 
     # A Wallet failure must never block analysis of the bytes we already
     # have in hand.
@@ -138,12 +165,12 @@ async def upload_and_queue_analysis(
         wallet_reference = None
 
     analysis_status, run_id = queue_analysis(
-        request.app.state.dpr_engine,
+        engine,
         settings,
         person_id=person_id,
         code=code,
         file=file,
-        project_context=_project_context(svc, values),
+        project_context=_project_context(context_svc, values),
         wallet_status=wallet_status,
         wallet_error=wallet_error,
         wallet_reference=wallet_reference,

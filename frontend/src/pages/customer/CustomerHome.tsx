@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { downloadMyDocument, useMyProfile, useMyServices, useRequestServices, useUploadMyDocument } from "@/api/customer";
-import { useCatalog, type CatalogService, type CustomerService, type PaymentMode, type ServiceDetails } from "@/api/services";
+import { mainServices, useCatalog, type CatalogService, type CustomerService, type PaymentMode, type ServiceDetails } from "@/api/services";
 import { DetailsSummary, ServiceDetailsFields, detailsComplete, detailsPayload } from "@/components/ServiceDetailsFields";
 import { useWalletBalance } from "@/api/wallet";
 import { useSession } from "@/auth/AuthContext";
@@ -126,14 +126,14 @@ export default function CustomerHome() {
             <p className="mt-1 text-sm text-muted-foreground">Choose advisory and verification services tailored for your loan application.</p>
           </div>
           {catalog.data && (
-            <StatusPill tone="info" icon="sparkle">{catalog.data.services.length} options available</StatusPill>
+            <StatusPill tone="info" icon="sparkle">{mainServices(catalog.data.services).length} options available</StatusPill>
           )}
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {catalog.isPending && <p className="text-sm text-muted-foreground">Loading services…</p>}
           {catalog.isError && <p className="text-sm text-destructive">{catalog.error.message}</p>}
-          {catalog.data?.services.map((c) => (
+          {catalog.data && mainServices(catalog.data.services).map((c) => (
             <ServiceCard key={c.code} service={c} state={mine.find((m) => m.code === c.code)}
               disabled={!state.data || state.data.payment_in_progress}
               onChoose={() => { setPreselect(c); setDialog("new"); }} />
@@ -286,7 +286,8 @@ function ServiceRow({ service: s, onViewReport }: { service: CustomerService; on
   const doc = s.document;
   const progress = PROGRESS[statusKey(s.status)] ?? 0;
   const status = serviceStatus(s);
-  const canUpload = s.can_upload && (!doc || isRejected(s));
+  // A DPR Reanalysis's revised DPR is uploaded under its report ("What's next?"), for analysis.
+  const canUpload = s.can_upload && !s.parent && (!doc || isRejected(s));
 
   const onFile = (file: File | undefined) => {
     if (!file) return;
@@ -499,7 +500,7 @@ function NewServiceDialog({ initial, open, onClose, services, firstPayment, bloc
           <div className="max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
             {catalog.isPending && <p className="text-sm text-muted-foreground">Loading services…</p>}
             {catalog.isError && <p className="text-sm text-destructive">{catalog.error.message}</p>}
-            {catalog.data?.services.map((s) => (
+            {catalog.data && mainServices(catalog.data.services).map((s) => (
               <div key={s.code} className="flex items-start justify-between gap-4 rounded-xl border bg-card p-4">
                 <div className="min-w-0">
                   <ServiceInfo s={s} />

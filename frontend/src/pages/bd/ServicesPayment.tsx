@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  documentPath, isOutcomeUnknown, useAuthorize, useCatalog, useCustomerServices, useDecline, usePayment, useUploadDocument,
+  documentPath, isOutcomeUnknown, mainServices, useAuthorize, useCatalog, useCustomerServices, useDecline, usePayment, useUploadDocument,
   type CustomerService, type PaymentMode, type ServiceDetails,
 } from "@/api/services";
 import { ApiError } from "@/api/client";
@@ -50,11 +50,13 @@ export function ServicesPayment({ bdId, personId, step, view = "all", startAddin
   const locked = personId === null;
   const [adding, setAdding] = useState(startAdding);
   // Opted services, plus the customer's own requests waiting for this BD.
-  const opted = state.data?.services.filter((s) => s.opted || s.requested) ?? [];
+  // Report follow-ups (DPR Reanalysis, DPR Correction) live under their report instead.
+  const own = mainServices(state.data?.services ?? []);
+  const opted = own.filter((s) => s.opted || s.requested);
   const optedCodes = opted.map((s) => s.code);
   const requests = opted.filter((s) => s.requested).length;
   const inProgress = !!state.data?.payment_in_progress;
-  const canAdd = !!state.data && !inProgress && state.data.services.some((s) => !s.opted);
+  const canAdd = !!state.data && !inProgress && own.some((s) => !s.opted);
   const uploads = view === "uploads";
   const paid = opted.filter((s) => !s.requested);
 
@@ -154,7 +156,7 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
   const [customerConsent, setCustomerConsent] = useState(false);
   const [details, setDetails] = useState<ServiceDetails>({});
 
-  const available = catalog.services.filter((s) => !opted.includes(s.code));
+  const available = mainServices(catalog.services).filter((s) => !opted.includes(s.code));
   const joiningFee = firstPayment ? catalog.joining_fee : 0;
   const chosen = available.filter((s) => selected.includes(s.code));
   const inHouse = chosen.filter((s) => !s.external);

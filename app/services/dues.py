@@ -61,6 +61,39 @@ def is_settled(engine, person_id: str, code: str) -> bool:
         )
 
 
+def due_status(engine, person_id: str, code: str) -> str | None:
+    """'DUE', 'SETTLED', or None (no row)."""
+    with engine.connect() as conn:
+        return conn.execute(
+            text(
+                "SELECT status FROM pay_later_dues WHERE person_id = :p "
+                "AND service_code = :c"
+            ),
+            {"p": person_id, "c": code},
+        ).scalar_one_or_none()
+
+
+def view_due_code(view) -> str:
+    """A CustomerService's key here: `<code>#<round>` for a repeatable
+    follow-up (each round owed on its own), else the code."""
+    return f"{view.code}#{view.round}" if view.round else view.code
+
+
+def is_owed(engine, person_id: str, view, settings) -> bool:
+    """The customer still owes this service's latest payment, so its result
+    (report, corrected DPR) stays locked.
+
+    A repeatable follow-up's round is owed while its row says DUE: its pay
+    mode may already name the next round's request. Any other Pay later
+    service is owed until SETTLED -- no row counts as owed (fail closed)."""
+    if view.round:
+        return due_status(engine, person_id, view_due_code(view)) == "DUE"
+    pay_later = (view.payment_mode or "").casefold() == (
+        settings.payment_mode_pay_later.casefold()
+    )
+    return pay_later and not is_settled(engine, person_id, view.code)
+
+
 def dues_for(engine, person_id: str) -> list[Due]:
     with engine.connect() as conn:
         rows = conn.execute(
@@ -100,12 +133,10 @@ def settle(engine, person_id: str, codes: list[str], settled_by: str) -> list[st
 def requeue_report_sync(engine, person_id: str, codes: list[str]) -> int:
     """After the customer paid: write the held-back report PDF to the wallet
     (and email the BD) on the intake worker's next pass."""
-    from app.services.sub_services import parent_of
-
-    # A sub-service order's due (<CODE>#<order_id>) unlocks its parent's
-    # report (the reanalysis version).
-    parents = [parent_of(engine, c) if "#" in c else c for c in codes]
-    refs = [f"wallet-person-custom-field:{person_id}:{c}" for c in parents if c]
+    # A repeatable service's due is per round (<CODE>#<round>); its report
+    # is the service's own.
+    services = {c.partition("#")[0] for c in codes}
+    refs = [f"wallet-person-custom-field:{person_id}:{c}" for c in services]
     with engine.begin() as conn:
         return conn.execute(
             text("""
@@ -153,15 +184,14 @@ async def outstanding(
             == settings.payment_mode_pay_later.casefold()
         ):
             continue
-        row = recorded.get(s.code)
+        code = view_due_code(s)
+        row = recorded.get(code)
         if row is not None and row.status == "SETTLED":
             continue
+        if s.round and row is None:
+            # A round's Pay later is always recorded when paid; no row = an
+            # earlier round paid now, nothing owed.
+            continue
         amount = row.amount if row is not None and row.amount is not None else s.fee
-        out.append(Outstanding(s.code, s.name, amount))
-    if engine is not None:
-        # Pay later sub-service orders (DPR Reanalysis, DPR Correction).
-        from app.services.sub_services import order_dues
-
-        for d in await asyncio.to_thread(order_dues, engine, settings, person_id):
-            out.append(Outstanding(d.code, d.name, d.amount))
+        out.append(Outstanding(code, s.name, amount))
     return out

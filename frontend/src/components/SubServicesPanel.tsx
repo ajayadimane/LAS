@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { ApiError } from "@/api/client";
-import type { PaymentMode } from "@/api/services";
+import { useMyDues, useMyServices, useRequestServices, useUploadMyDocumentForAnalysis } from "@/api/customer";
 import {
-  correctedDprPath,
-  useAuthorizeSubService,
-  useDeclineSubService,
-  useOrderSubService,
-  useSubServices,
-  useUploadRevisedDpr,
-  type Scope,
-  type SubServiceOffer,
-  type SubServiceOrder,
-  type SubServices,
-} from "@/api/subServices";
+  documentPath,
+  dueCode,
+  useAuthorize,
+  useCatalog,
+  useCustomerDues,
+  useCustomerServices,
+  useDecline,
+  usePayment,
+  useUploadDocument,
+  type CustomerService,
+  type PaymentMode,
+} from "@/api/services";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { Consent, ModeCard } from "@/components/PaymentChoice";
 import { Button } from "@/components/ui/Button";
@@ -27,35 +28,51 @@ import { cn } from "@/lib/cn";
 import { inrShort as inr } from "@/lib/format";
 
 /**
- * "What's next?" under a ready report: DPR Reanalysis (upload the revised DPR,
- * get a new report version) and DPR Correction (the LAS team corrects the DPR).
- * Each is ordered and paid like a service; a customer's own order waits for
- * their BD. Shown by AnalysisReportCard (BD) and CustomerAnalysisReport.
+ * "What's next?" under a ready report: its follow-ups -- DPR Reanalysis (upload
+ * the revised DPR; it gets its own report card) and DPR Correction (the LAS team
+ * delivers the corrected DPR). They are services in iWallet like any other
+ * (status, payment, mode, document, round), so this uses the same calls as
+ * service payment; each order is a round and can be repeated once done.
+ * Shown by AnalysisReportCard (BD) and CustomerAnalysisReport (customer).
  */
 
-const KIND_ICON: Record<SubServiceOffer["kind"], IconName> = { reanalysis: "history", correction: "pencil" };
+export type Scope = { viewer: "bd"; bdId: string; personId: string } | { viewer: "customer" };
 
-/** Due codes (in /dues) of reanalysis orders for `parentCode` the customer has not paid for:
- * while one is owed, the report's latest version is locked like the original. */
-export function reanalysisDueCodes(data: SubServices | undefined, parentCode: string): string[] {
-  if (!data) return [];
-  const codes = new Set(data.offers.filter((o) => o.parent === parentCode && o.kind === "reanalysis").map((o) => o.code));
-  return data.orders.filter((o) => codes.has(o.code) && o.payment_due).map((o) => `${o.code}#${o.order_id}`);
+const KIND_ICON: Record<"reanalysis" | "correction", IconName> = { reanalysis: "history", correction: "pencil" };
+const is = (value: string | null, expected: string) => (value ?? "").trim().toLowerCase() === expected.toLowerCase();
+
+export function SubServicesPanel({ scope, parent }: { scope: Scope; parent: CustomerService }) {
+  return scope.viewer === "bd" ? <BdPanel scope={scope} parent={parent} /> : <CustomerPanel scope={scope} parent={parent} />;
 }
 
-export function SubServicesPanel({ scope, parentCode }: { scope: Scope; parentCode: string }) {
-  const query = useSubServices(scope);
-  const offers = query.data?.offers.filter((o) => o.parent === parentCode) ?? [];
-  if (query.isError) {
-    // Say why, rather than silently leaving the follow-ups out.
+function BdPanel({ scope, parent }: { scope: Extract<Scope, { viewer: "bd" }>; parent: CustomerService }) {
+  const services = useCustomerServices(scope.bdId, scope.personId);
+  const dues = useCustomerDues(scope.bdId, scope.personId);
+  return <Panel scope={scope} parent={parent} services={services.data?.services} owed={dues.data?.dues.map((d) => d.code)}
+    error={services.error} retry={() => void services.refetch()} />;
+}
+
+function CustomerPanel({ scope, parent }: { scope: Scope; parent: CustomerService }) {
+  const services = useMyServices();
+  const dues = useMyDues();
+  return <Panel scope={scope} parent={parent} services={services.data?.services} owed={dues.data?.dues.map((d) => d.code)}
+    error={services.error} retry={() => void services.refetch()} />;
+}
+
+function Panel({ scope, parent, services, owed, error, retry }: {
+  scope: Scope; parent: CustomerService; services: CustomerService[] | undefined; owed: string[] | undefined;
+  error: Error | null; retry: () => void;
+}) {
+  const followUps = services?.filter((s) => s.parent === parent.code) ?? [];
+  if (error) {
     return (
       <Notice tone="warning" className="mt-6">
-        <p>Reanalysis and correction can't be ordered right now: {query.error.message}</p>
-        <Button size="sm" variant="outline" className="mt-2 rounded-lg" onClick={() => void query.refetch()}>Try again</Button>
+        <p>Reanalysis and correction can't be shown right now: {error.message}</p>
+        <Button size="sm" variant="outline" className="mt-2 rounded-lg" onClick={retry}>Try again</Button>
       </Notice>
     );
   }
-  if (!query.data?.available || offers.length === 0) return null;
+  if (!is(parent.status, "Report ready") || followUps.length === 0) return null;
 
   return (
     <section className="mt-6" aria-labelledby="whats-next">
@@ -71,107 +88,130 @@ export function SubServicesPanel({ scope, parentCode }: { scope: Scope; parentCo
         </div>
       </div>
       <div className="mt-4 grid gap-4 md:grid-cols-2">
-        {offers.map((offer) => (
-          <OfferCard key={offer.code} scope={scope} offer={offer}
-            last={query.data!.orders.find((o) => o.code === offer.code && o.status === "COMPLETED") ?? null} />
-        ))}
+        {followUps.map((s) => <FollowUpCard key={s.code} scope={scope} service={s} owed={owed?.includes(dueCode(s)) ?? false} />)}
       </div>
     </section>
   );
 }
 
-function OfferCard({ scope, offer, last }: { scope: Scope; offer: SubServiceOffer; last: SubServiceOrder | null }) {
+/** Where a follow-up's latest round stands. */
+type Stage = "none" | "requested" | "processing" | "awaiting-dpr" | "analysing" | "correcting" | "done";
+
+function stageOf(s: CustomerService): Stage {
+  if (s.requested) return "requested";
+  if (!s.opted) return "none";
+  if (is(s.payment_status, "Processing")) return "processing";
+  if (is(s.status, "Report ready") || is(s.status, "Delivered")) return "done";
+  if (s.follow_up === "correction") return "correcting";
+  return is(s.status, "Docs uploaded") ? "analysing" : "awaiting-dpr";
+}
+
+function FollowUpCard({ scope, service, owed }: { scope: Scope; service: CustomerService; owed: boolean }) {
+  const catalog = useCatalog();
   const [ordering, setOrdering] = useState(false);
-  const open = offer.open_order;
+  const description = catalog.data?.services.find((c) => c.code === service.code)?.description;
+  const stage = stageOf(service);
+  const canOrder = stage === "none" || stage === "done";
   const bd = scope.viewer === "bd";
 
   return (
-    <div className={cn("flex flex-col rounded-2xl border p-4", open ? "border-primary/30 bg-accent/30" : "bg-card")}>
+    <div className={cn("flex flex-col rounded-2xl border p-4", canOrder ? "bg-card" : "border-primary/30 bg-accent/30")}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-card text-accent-foreground">
-            <Icon name={KIND_ICON[offer.kind]} className="h-5 w-5" />
+            <Icon name={KIND_ICON[service.follow_up ?? "reanalysis"]} className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <p className="font-bold">{offer.name}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{offer.description}</p>
+            <p className="font-bold">
+              {service.name}
+              {!!service.round && service.round > 1 && (
+                <span className="ml-1.5 text-xs font-semibold text-muted-foreground">Round {service.round}</span>
+              )}
+            </p>
+            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
         </div>
-        <p className="shrink-0 text-lg font-extrabold tabular-nums">{inr(offer.fee)}</p>
+        <p className="shrink-0 text-lg font-extrabold tabular-nums">{inr(service.fee)}</p>
       </div>
 
       <div className="mt-4 flex-1 space-y-3">
-        {open ? <OpenOrder scope={scope} order={open} /> : last && <Completed scope={scope} order={last} />}
+        <StageView scope={scope} service={service} stage={stage} owed={owed} />
       </div>
 
-      {!open && (
-        <Button variant={last ? "outline-primary" : "default"} className="mt-4 h-10 w-full rounded-xl" onClick={() => setOrdering(true)}>
-          <Icon name="plus" /> {last ? "Order again" : bd ? `Order ${offer.name}` : `Request ${offer.name}`}
-        </Button>
+      {canOrder && (
+        <>
+          <Button variant={stage === "done" ? "outline-primary" : "default"} className="mt-4 h-10 w-full rounded-xl"
+            disabled={owed} onClick={() => setOrdering(true)}>
+            <Icon name="plus" /> {stage === "done" ? "Order again" : bd ? `Order ${service.name}` : `Request ${service.name}`}
+          </Button>
+          {owed && <p className="mt-1.5 text-center text-xs text-muted-foreground">Available again once the last one is paid.</p>}
+        </>
       )}
-      {ordering && <OrderDialog scope={scope} offer={offer} onClose={() => setOrdering(false)} />}
+      {ordering && <OrderDialog scope={scope} service={service} onClose={() => setOrdering(false)} />}
     </div>
   );
 }
 
-/** What an order in progress needs, or is waiting for. */
-function OpenOrder({ scope, order }: { scope: Scope; order: SubServiceOrder }) {
+function StageView({ scope, service, stage, owed }: { scope: Scope; service: CustomerService; stage: Stage; owed: boolean }) {
   const bd = scope.viewer === "bd";
-  const mode = order.mode === "pay_later" ? "Pay later" : "Pay now";
-  switch (order.status) {
-    case "AWAITING_BD":
-      return bd ? <Authorize scope={scope} order={order} /> : (
+  const mode = is(service.payment_mode, "Pay later") ? "Pay later" : "Pay now";
+  switch (stage) {
+    case "requested":
+      return scope.viewer === "bd" ? <Authorize scope={scope} service={service} /> : (
         <Waiting icon="clock" tone="warning" title="Waiting for your BD">
-          {order.mode === "pay_later" ? "Your BD is asked to stand guarantor." : "Your BD confirms your payment arrived."}
+          {mode === "Pay later" ? "Your BD is asked to stand guarantor." : "Your BD confirms your payment arrived."}
         </Waiting>
       );
-    case "PROCESSING":
+    case "processing":
       return (
         <Waiting icon="alert" tone="warning" title="Payment being confirmed">
           Its result was not confirmed. Do not pay again: contact support to reconcile it first.
         </Waiting>
       );
-    case "PAID":
-      return <UploadRevised scope={scope} order={order} />;
-    case "ANALYSING":
+    case "awaiting-dpr":
+      return <UploadRevised scope={scope} code={service.code} />;
+    case "analysing":
       return (
         <Waiting icon="chartsearch" tone="info" title="Analysing the revised DPR" spin>
-          {order.file_name} · The new report version appears above once it is ready.
+          {service.document?.name} · Its report appears as its own card once ready.
         </Waiting>
       );
-    case "IN_PROGRESS":
+    case "correcting":
       return (
         <Waiting icon="pencil" tone="info" title="Our team is correcting the DPR">
           Paid · {mode}. {bd ? "You and the customer are emailed" : "You are emailed"} when the corrected DPR is ready.
         </Waiting>
       );
+    case "done":
+      return <Done scope={scope} service={service} owed={owed} />;
     default:
       return null;
   }
 }
 
-function Completed({ scope, order }: { scope: Scope; order: SubServiceOrder }) {
+function Done({ scope, service, owed }: { scope: Scope; service: CustomerService; owed: boolean }) {
   const [previewing, setPreviewing] = useState(false);
-  const locked = order.payment_due;
-  if (order.kind === "reanalysis") {
+  if (service.follow_up !== "correction") {
     return (
-      <Waiting icon={locked ? "lock" : "checkcircle"} tone={locked ? "warning" : "success"} title="Reanalysis complete">
-        {locked ? "The new version opens once the customer has paid." : "The report above shows the latest version."}
+      <Waiting icon={owed ? "lock" : "checkcircle"} tone={owed ? "warning" : "success"} title="Reanalysis complete">
+        {owed ? "Its report opens once the customer has paid." : "See the DPR Reanalysis report card."}
       </Waiting>
     );
   }
+  const path = scope.viewer === "bd"
+    ? documentPath(scope.bdId, scope.personId, service.code)
+    : `customer/services/${encodeURIComponent(service.code)}/document`;
   return (
     <div className="space-y-2">
-      <Waiting icon={locked ? "lock" : "checkcircle"} tone={locked ? "warning" : "success"} title="Corrected DPR ready">
-        {locked ? "It opens once the customer has paid." : order.file_name}
+      <Waiting icon={owed ? "lock" : "checkcircle"} tone={owed ? "warning" : "success"} title="Corrected DPR ready">
+        {owed ? "It opens once the customer has paid." : service.document?.name}
       </Waiting>
-      {order.can_download && (
+      {!owed && service.document && (
         <>
           <Button size="sm" variant="outline-primary" className="w-full rounded-lg" onClick={() => setPreviewing(true)}>
             <Icon name="download" /> View / download corrected DPR
           </Button>
-          <DocumentPreview path={previewing ? correctedDprPath(scope, order.order_id) : null}
-            name={order.file_name ?? "corrected-dpr.pdf"} onClose={() => setPreviewing(false)} />
+          <DocumentPreview path={previewing ? path : null} name={service.document.name} onClose={() => setPreviewing(false)} />
         </>
       )}
     </div>
@@ -199,26 +239,28 @@ function Waiting({ icon, tone, title, spin, children }: {
   );
 }
 
-function UploadRevised({ scope, order }: { scope: Scope; order: SubServiceOrder }) {
-  const upload = useUploadRevisedDpr(scope);
-  return (
-    <div className="space-y-2">
-      {order.analysis_failed && (
-        <Notice tone="warning" className="mt-0">The last upload could not be analysed. Upload the revised DPR again.</Notice>
-      )}
-      <Dropzone title="Drop the revised DPR here" busy={upload.isPending}
-        error={upload.isError ? upload.error.message : null}
-        onFile={(file) => upload.mutate({ orderId: order.order_id, file })} />
-    </div>
-  );
+function UploadRevised({ scope, code }: { scope: Scope; code: string }) {
+  return scope.viewer === "bd" ? <BdUpload bdId={scope.bdId} personId={scope.personId} code={code} /> : <MyUpload code={code} />;
 }
 
-/** The BD approves (or declines) the customer's own order. */
-function Authorize({ scope, order }: { scope: Scope; order: SubServiceOrder }) {
-  const authorize = useAuthorizeSubService(scope);
-  const decline = useDeclineSubService(scope);
+function BdUpload({ bdId, personId, code }: { bdId: string; personId: string; code: string }) {
+  const upload = useUploadDocument(bdId, personId);
+  return <Dropzone title="Drop the revised DPR here" busy={upload.isPending}
+    error={upload.isError ? upload.error.message : null} onFile={(file) => upload.mutate({ code, file })} />;
+}
+
+function MyUpload({ code }: { code: string }) {
+  const upload = useUploadMyDocumentForAnalysis();
+  return <Dropzone title="Drop the revised DPR here" busy={upload.isPending}
+    error={upload.isError ? upload.error.message : null} onFile={(file) => upload.mutate({ code, file })} />;
+}
+
+/** The BD approves (or declines) the customer's own request. */
+function Authorize({ scope, service }: { scope: Extract<Scope, { viewer: "bd" }>; service: CustomerService }) {
+  const authorize = useAuthorize(scope.bdId, scope.personId);
+  const decline = useDecline(scope.bdId, scope.personId);
   const [guarantee, setGuarantee] = useState(false);
-  const later = order.mode === "pay_later";
+  const later = is(service.payment_mode, "Pay later");
   const busy = authorize.isPending || decline.isPending;
   const error = authorize.error ?? decline.error;
   return (
@@ -226,17 +268,17 @@ function Authorize({ scope, order }: { scope: Scope; order: SubServiceOrder }) {
       <StatusPill tone="warning" icon="alertcircle">Customer request · {later ? "Pay later" : "Pay now"}</StatusPill>
       {later ? (
         <Consent checked={guarantee} disabled={busy} onChange={setGuarantee}>
-          I know the customer, and I stand as guarantor for this fee of {inr(order.amount)}.
+          I know the customer, and I stand as guarantor for this fee of {inr(service.fee)}.
         </Consent>
       ) : (
         <p className="text-xs text-muted-foreground">Authorize once you have confirmed the customer's QR payment arrived.</p>
       )}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" className="rounded-lg" disabled={busy || (later && !guarantee)}
-          onClick={() => authorize.mutate({ orderId: order.order_id, bdConsent: guarantee })}>
+          onClick={() => authorize.mutate({ code: service.code, bdConsent: guarantee })}>
           <Icon name="check" /> {authorize.isPending ? "Authorizing…" : later ? "Authorize & stand guarantor" : "Payment received"}
         </Button>
-        <Button size="sm" variant="outline" className="rounded-lg" disabled={busy} onClick={() => decline.mutate(order.order_id)}>
+        <Button size="sm" variant="outline" className="rounded-lg" disabled={busy} onClick={() => decline.mutate(service.code)}>
           {decline.isPending ? "Declining…" : "Decline"}
         </Button>
       </div>
@@ -245,28 +287,47 @@ function Authorize({ scope, order }: { scope: Scope; order: SubServiceOrder }) {
   );
 }
 
-function OrderDialog({ scope, offer, onClose }: { scope: Scope; offer: SubServiceOffer; onClose: () => void }) {
-  const order = useOrderSubService(scope);
-  const bd = scope.viewer === "bd";
+function OrderDialog({ scope, service, onClose }: { scope: Scope; service: CustomerService; onClose: () => void }) {
+  return scope.viewer === "bd"
+    ? <BdOrder bdId={scope.bdId} personId={scope.personId} service={service} onClose={onClose} />
+    : <MyOrder service={service} onClose={onClose} />;
+}
+
+function BdOrder({ bdId, personId, service, onClose }: { bdId: string; personId: string; service: CustomerService; onClose: () => void }) {
+  const pay = usePayment(bdId, personId);
+  return (
+    <OrderForm bd service={service} busy={pay.isPending} error={pay.error} onClose={onClose}
+      submit={(mode, bdConsent, customerConsent) =>
+        pay.mutate({ services: [service.code], mode, bd_consent: bdConsent, customer_consent: customerConsent }, { onSuccess: onClose })} />
+  );
+}
+
+function MyOrder({ service, onClose }: { service: CustomerService; onClose: () => void }) {
+  const request = useRequestServices();
+  return (
+    <OrderForm bd={false} service={service} busy={request.isPending} error={request.error} onClose={onClose}
+      submit={(mode, _bd, customerConsent) =>
+        request.mutate({ services: [service.code], mode, customer_consent: customerConsent }, { onSuccess: onClose })} />
+  );
+}
+
+function OrderForm({ bd, service, busy, error, onClose, submit }: {
+  bd: boolean; service: CustomerService; busy: boolean; error: Error | null; onClose: () => void;
+  submit: (mode: PaymentMode, bdConsent: boolean, customerConsent: boolean) => void;
+}) {
   const [mode, setMode] = useState<PaymentMode>("pay_now");
   const [bdConsent, setBdConsent] = useState(false);
   const [customerConsent, setCustomerConsent] = useState(false);
-  const busy = order.isPending;
   const consented = bd ? bdConsent && customerConsent : customerConsent;
-
-  const submit = () =>
-    order.mutate(
-      { code: offer.code, mode, bd_consent: bd && bdConsent, customer_consent: customerConsent },
-      { onSuccess: onClose },
-    );
+  const fee = service.fee;
+  const go = () => submit(mode, bd && bdConsent, customerConsent);
 
   return (
-    <Dialog open onClose={busy ? () => undefined : onClose} title={`${bd ? "Order" : "Request"} ${offer.name}`}>
+    <Dialog open onClose={busy ? () => undefined : onClose} title={`${bd ? "Order" : "Request"} ${service.name}`}>
       <div className="flex items-center justify-between rounded-xl bg-muted/50 px-4 py-3">
         <span className="text-sm text-muted-foreground">Fee · no joining fee</span>
-        <span className="text-xl font-extrabold tabular-nums">{inr(offer.fee)}</span>
+        <span className="text-xl font-extrabold tabular-nums">{inr(fee)}</span>
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">{offer.description}</p>
 
       <div className="mt-4 space-y-3">
         <ModeCard active={mode === "pay_now"} disabled={busy} onClick={() => setMode("pay_now")} icon="qr"
@@ -277,12 +338,12 @@ function OrderDialog({ scope, offer, onClose }: { scope: Scope; offer: SubServic
 
       {mode === "pay_now" ? (
         <div className="mt-4 flex flex-col items-center gap-2 rounded-xl bg-muted/50 p-4 text-center">
-          <UpiQr text={upiLink(UPI_ID, offer.fee, `LAS ${offer.name}`)} size={160} />
-          <p className="text-sm font-semibold">{inr(offer.fee)} to {UPI_ID}</p>
+          <UpiQr text={upiLink(UPI_ID, fee, `LAS ${service.name}`)} size={160} />
+          <p className="text-sm font-semibold">{inr(fee)} to {UPI_ID}</p>
           <p className="text-xs text-muted-foreground">
             {bd ? "Sample QR for now: no real payment is collected yet." : "Sample QR for now: your BD confirms the payment."}
           </p>
-          <Button className="mt-1 w-full rounded-xl" disabled={busy} onClick={submit}>
+          <Button className="mt-1 w-full rounded-xl" disabled={busy} onClick={go}>
             <Icon name="check" /> {busy ? "Sending…" : bd ? "Payment received" : "I have completed the payment"}
           </Button>
         </div>
@@ -290,21 +351,21 @@ function OrderDialog({ scope, offer, onClose }: { scope: Scope; offer: SubServic
         <div className="mt-4 space-y-3 rounded-xl bg-muted/50 p-4">
           {bd && (
             <Consent checked={bdConsent} disabled={busy} onChange={setBdConsent}>
-              I know the customer, and I stand as guarantor for this fee of {inr(offer.fee)}.
+              I know the customer, and I stand as guarantor for this fee of {inr(fee)}.
             </Consent>
           )}
           <Consent checked={customerConsent} disabled={busy} onChange={setCustomerConsent}>
-            {bd ? `The customer has promised to pay this fee of ${inr(offer.fee)}.` : `I hereby promise to pay this fee of ${inr(offer.fee)}.`}
+            {bd ? `The customer has promised to pay this fee of ${inr(fee)}.` : `I hereby promise to pay this fee of ${inr(fee)}.`}
           </Consent>
           <p className="text-xs text-muted-foreground">
             {bd ? "Its result stays locked until you confirm the customer has paid you." : "Your BD will be asked to stand guarantor."}
           </p>
-          <Button className="w-full rounded-xl" disabled={busy || !consented} onClick={submit}>
-            {busy ? "Processing…" : bd ? `Confirm pay later (${inr(offer.fee)})` : "Send guarantee request to BD"}
+          <Button className="w-full rounded-xl" disabled={busy || !consented} onClick={go}>
+            {busy ? "Processing…" : bd ? `Confirm pay later (${inr(fee)})` : "Send guarantee request to BD"}
           </Button>
         </div>
       )}
-      {order.isError && <div className="mt-3"><PayError error={order.error} /></div>}
+      {error && <div className="mt-3"><PayError error={error} /></div>}
     </Dialog>
   );
 }

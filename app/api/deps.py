@@ -16,7 +16,6 @@ from app.services.identity import IdentityService
 from app.services.mailer import Mailer
 from app.services.otp import OtpGuard, OtpService
 from app.services.person import PersonService
-from app.services.sub_services import SubServiceService
 from app.services.wallet import WalletService
 
 
@@ -222,11 +221,3 @@ def get_enrolment_service(
     bd: BdService = Depends(get_bd_service),
 ) -> EnrolmentService:
     return EnrolmentService(client, settings, bd, dues_engine=core_db_engine(request))
-
-
-def get_sub_service_service(
-    request: Request,
-    enrolment: EnrolmentService = Depends(get_enrolment_service),
-    settings: Settings = Depends(get_app_settings),
-) -> SubServiceService:
-    return SubServiceService(enrolment, core_db_engine(request), settings)

@@ -77,10 +77,13 @@ from app.services.service_fields import (
     PAYMENT_MODE_FIELD,
     PAYMENT_STATUS_FIELD,
     ServiceFields,
+    done_value,
+    due_code,
     field_value,
     in_house,
     is_opted,
     is_requested,
+    round_of,
     same,
     summary,
 )
@@ -109,6 +112,11 @@ class DocumentNotAllowedError(ValueError):
 
 class DocumentNotStoredError(LookupError):
     pass
+
+
+class DocumentLockedError(Exception):
+    """Pay later, not paid by the customer yet: the corrected DPR stays
+    locked until the BD confirms receipt (403 CUSTOMER_PAYMENT_DUE)."""
 
 
 class PaymentOutcomeUnknownError(Exception):
@@ -172,8 +180,10 @@ class EnrolmentService:
     def _locked(self, status: str | None) -> bool:
         """Approved or reported on: the document can no longer change."""
         s = self._settings
-        return same(status, s.service_approved_value) or same(
-            status, s.service_report_ready_value
+        return (
+            same(status, s.service_approved_value)
+            or same(status, s.service_report_ready_value)
+            or same(status, s.service_delivered_value)
         )
 
     def _view(self, values: Mapping[str, str], s: ServiceConfig) -> CustomerService:
@@ -194,7 +204,14 @@ class EnrolmentService:
             payment_mode=field_value(values.get(f.pay_mode)),
             transaction_id=field_value(values.get(f.txn_id)),
             document=file_info(doc, s.code.lower()) if doc else None,
-            can_upload=opted and paid and not self._locked(status),
+            # A correction's document is the LAS team's corrected DPR.
+            can_upload=opted
+            and paid
+            and not self._locked(status)
+            and s.follow_up != "correction",
+            parent=s.parent,
+            follow_up=s.follow_up,
+            round=round_of(values, s) or None,
             details=[
                 ServiceDetailValue(
                     key=d.key, label=d.label, value=field_value(values.get(d.field_id))
@@ -371,6 +388,7 @@ class EnrolmentService:
 
         values = await self._values(person_id, broker_id, ctx)
         self._check_free(values, services)
+        await self._check_rounds_paid(person_id, values, services)
         values = await self._save_details(person_id, values, details, ctx)
         return await self._settle(person_id, values, services, req.mode, ctx)
 
@@ -383,15 +401,55 @@ class EnrolmentService:
                 "A payment for this customer is still being processed. "
                 "Contact support before trying again."
             )
+        for x in services:
+            if x.parent:
+                parent = self._service(x.parent)
+                if not same(
+                    field_value(values.get(ServiceFields.of(parent).status)),
+                    self._settings.service_report_ready_value,
+                ):
+                    raise PaymentNotAllowedError(
+                        f"{x.name} is available once the {parent.name} report is ready."
+                    )
         statuses = {x.name: values.get(ServiceFields.of(x).status) for x in services}
         requested = [n for n, v in statuses.items() if is_requested(v, self._settings)]
         if requested:
             raise PaymentNotAllowedError(
                 f"Waiting for the BD to authorize: {', '.join(requested)}."
             )
-        taken = [n for n, v in statuses.items() if is_opted(v, self._settings)]
+        # A repeatable follow-up whose last round is done can be ordered again.
+        taken = [
+            x.name
+            for x in services
+            if is_opted(statuses[x.name], self._settings)
+            and not (
+                x.repeatable
+                and same(field_value(statuses[x.name]), done_value(x, self._settings))
+            )
+        ]
         if taken:
             raise PaymentNotAllowedError(f"Already opted: {', '.join(taken)}.")
+
+    async def _check_rounds_paid(
+        self, person_id: str, values: Mapping[str, str], services: list[ServiceConfig]
+    ) -> None:
+        """A new round of a repeatable service waits until the customer has
+        paid for the last one (Pay later)."""
+        from app.services.dues import due_status
+
+        if self._dues_engine is None:
+            return
+        for x in services:
+            if not x.repeatable or not round_of(values, x):
+                continue
+            owed = await asyncio.to_thread(
+                due_status, self._dues_engine, person_id, due_code(x, values)
+            )
+            if owed == "DUE":
+                raise PaymentNotAllowedError(
+                    f"The customer has not paid for the last {x.name} yet. The BD "
+                    "confirms that payment first."
+                )
 
     async def _settle(
         self,
@@ -418,10 +476,15 @@ class EnrolmentService:
 
         def mark(payment: str) -> dict[str, str]:
             changes: dict[str, str] = {}
-            for f in fields:
+            for x, f in zip(services, fields, strict=True):
                 changes[f.status] = s.service_opted_value
                 changes[f.payment] = payment
                 changes[f.pay_mode] = mode_value
+                if f.round:
+                    # A new round: its own document and transfer.
+                    changes[f.round] = str(round_of(values, x) + 1)
+                    changes[f.doc] = NOT_SET
+                    changes[f.txn_id] = NOT_SET
             return changes
 
         def response(**extra: object) -> PaymentResponse:
@@ -493,7 +556,7 @@ class EnrolmentService:
         # The customer now owes this (the BD is guarantor): it locks the
         # report until the BD confirms the customer paid.
         await self._record_dues(
-            person_id, services, joining_fee, transfer.transaction_id
+            person_id, services, claimed, joining_fee, transfer.transaction_id
         )
         # Step 4.
         done: dict[str, str] = {}
@@ -523,6 +586,7 @@ class EnrolmentService:
         self,
         person_id: str,
         services: list[ServiceConfig],
+        values: Mapping[str, str],
         joining_fee: int,
         transfer_txn: str | None,
     ) -> None:
@@ -533,9 +597,10 @@ class EnrolmentService:
             return
         from app.services.dues import record_dues
 
-        amounts = {x.code: x.fee for x in services}
+        # `values` are as claimed, so a repeatable service's due is its new round.
+        amounts = {due_code(x, values): x.fee for x in services}
         if services and joining_fee:
-            amounts[services[0].code] += joining_fee
+            amounts[due_code(services[0], values)] += joining_fee
         try:
             await asyncio.to_thread(
                 record_dues, self._dues_engine, person_id, amounts, transfer_txn
@@ -565,6 +630,7 @@ class EnrolmentService:
             i: values.get(i) or NOT_SET
             for f in fields
             for i in (f.status, f.payment, f.pay_mode)
+            + ((f.round, f.doc, f.txn_id) if f.round else ())
         }
         try:
             await self._write(person_id, values, reset, ctx)
@@ -599,6 +665,7 @@ class EnrolmentService:
 
         values = await self._values(person_id, None, ctx)
         self._check_free(values, services)
+        await self._check_rounds_paid(person_id, values, services)
         values = await self._save_details(person_id, values, details, ctx)
         first = self._first_payment(values)
         amount = sum(x.fee for x in services) + (s.joining_fee if first else 0)
@@ -698,8 +765,14 @@ class EnrolmentService:
         """The BD declines a customer's request: the service is free again."""
         service, values, mode = await self._requested(person_id, code, broker_id, ctx)
         f = ServiceFields.of(service)
+        # A repeatable service goes back to its finished last round, if any.
+        status = (
+            done_value(service, self._settings)
+            if round_of(values, service)
+            else NOT_SET
+        )
         await self._write(
-            person_id, values, {f.status: NOT_SET, f.pay_mode: NOT_SET}, ctx
+            person_id, values, {f.status: status, f.pay_mode: NOT_SET}, ctx
         )
         logger.info(
             "request_declined person_id=%s service=%s mode=%s broker_id=%s",
@@ -729,6 +802,10 @@ class EnrolmentService:
         f = ServiceFields.of(service)
         values = await self._values(person_id, broker_id, ctx)
         view = self._view(values, service)
+        if service.follow_up == "correction":
+            raise DocumentNotAllowedError(
+                f"The {service.name} document is the corrected DPR from the LAS team."
+            )
         if not view.opted:
             raise DocumentNotAllowedError(f"{service.name} was not opted for.")
         if not same(view.payment_status, self._settings.payment_status_paid):
@@ -770,4 +847,55 @@ class EnrolmentService:
         stored = decode_file(raw, code.lower()) if raw else None
         if stored is None:
             raise DocumentNotStoredError(code)
+        if service.follow_up == "correction" and await self._owed(
+            person_id, self._view(values, service)
+        ):
+            raise DocumentLockedError(code)
         return stored
+
+    async def _owed(self, person_id: str, view: CustomerService) -> bool:
+        from app.services.dues import is_owed
+
+        if self._dues_engine is None:
+            # Unknown: a Pay later result stays locked (fail closed).
+            return same(view.payment_mode, self._settings.payment_mode_pay_later)
+        return await asyncio.to_thread(
+            is_owed, self._dues_engine, person_id, view, self._settings
+        )
+
+    async def deliver_correction(
+        self, person_id: str, code: str, file: StoredFile, ctx: VendorCallContext
+    ) -> CustomerService:
+        """The LAS team's corrected DPR (DPR Correction): stored in the
+        service's document field, and its round is done ("Delivered")."""
+        service = self._service(code)
+        if service.follow_up != "correction":
+            raise DocumentNotAllowedError(f"{service.name} takes no corrected DPR.")
+        values = await self._values(person_id, None, ctx)
+        view = self._view(values, service)
+        if not (
+            same(view.status, self._settings.service_opted_value)
+            and same(view.payment_status, self._settings.payment_status_paid)
+        ):
+            raise DocumentNotAllowedError(
+                f"{service.name} is not paid and waiting for a corrected DPR "
+                f"(it is {view.status or 'not opted'})."
+            )
+        f = ServiceFields.of(service)
+        after = await self._write(
+            person_id,
+            values,
+            {
+                f.doc: encode_file(file),
+                f.status: self._settings.service_delivered_value,
+            },
+            ctx,
+        )
+        logger.info(
+            "dpr_correction_delivered person_id=%s code=%s round=%s bytes=%s",
+            person_id,
+            code,
+            round_of(after, service),
+            len(file.data),
+        )
+        return self._view(after, service)

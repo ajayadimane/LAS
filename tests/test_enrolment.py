@@ -107,8 +107,14 @@ def test_the_catalogue_comes_from_config_without_a_token(client, vendor):
         "GEO_CHECK",
         "VALUE_ADDITION",
         "DOC_VERIFICATION",
+        "DPR_REANALYSIS",
+        "DPR_CORRECTION",
     ]
     assert body["services"][3]["external"] is True
+    # The follow-ups say whose report they follow; the dashboard keeps them
+    # out of the normal service list.
+    assert body["services"][5]["parent"] == "DPR_ANALYSIS"
+    assert body["services"][6]["follow_up"] == "correction"
     assert not vendor.calls
 
 
@@ -167,6 +173,8 @@ def test_a_new_customer_has_nothing_opted(client, person):
         "DPR_ANALYSIS",
         "GEO_CHECK",
         "DOC_VERIFICATION",
+        "DPR_REANALYSIS",
+        "DPR_CORRECTION",
     ]  # the partner-portal service is not paid or documented here
     assert not any(s["opted"] for s in body["services"])
     assert body["first_payment"] is True
@@ -206,6 +214,9 @@ def test_state_is_per_service(client, person):
         },
         "can_upload": True,
         "details": [],
+        "parent": None,
+        "follow_up": None,
+        "round": None,
     }
     assert by_code["DPR_ANALYSIS"]["payment_mode"] == "Pay now"
     assert by_code["DPR_ANALYSIS"]["document"] is None
