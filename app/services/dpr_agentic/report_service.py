@@ -11,6 +11,7 @@ from app.clients.vendor_client import VendorCallContext
 from app.services.dues import is_settled
 from app.services.enrolment import EnrolmentService
 from app.services.service_fields import same
+from app.services.sub_services import run_for_version, run_payment_due
 
 from .branch_status import get_branch_status
 from .jobs import latest_run_for
@@ -76,6 +77,14 @@ async def _gate(
     customer_payment_due = same(
         view.payment_mode, settings.payment_mode_pay_later
     ) and not is_settled(engine, person_id, code)
+
+    # A reanalysis bought with Pay later locks its own version the same way
+    # (app/services/sub_services.py); earlier versions stay readable.
+    if not customer_payment_due:
+        run_id = (
+            run["run_id"] if version is None else run_for_version(engine, ref, version)
+        )
+        customer_payment_due = run_payment_due(engine, str(run_id) if run_id else None)
 
     report_artifact_verified = False
     report = None

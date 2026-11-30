@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Dropzone } from "@/components/ui/Dropzone";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
+import { Consent, ModeCard } from "@/components/PaymentChoice";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
@@ -604,38 +605,6 @@ function ServiceIconTile({ code, solid, tone }: { code: string; solid?: boolean;
         : "border-primary/15 bg-card text-accent-foreground")}>
       <Icon name={serviceIcon(code)} className="h-5 w-5" />
     </span>
-  );
-}
-
-function ModeCard({ active, disabled, onClick, title, text, icon }: {
-  active: boolean; disabled: boolean; onClick: () => void; title: string; text: string; icon: IconName;
-}) {
-  return (
-    <button type="button" disabled={disabled} onClick={onClick} aria-pressed={active}
-      className={cn("flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors disabled:opacity-60",
-        active ? "border-primary bg-accent ring-1 ring-primary" : "bg-muted/30 hover:bg-muted/60")}>
-      <span className={cn("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2",
-        active ? "border-primary" : "border-muted-foreground/50")} aria-hidden="true">
-        {active && <span className="h-2 w-2 rounded-full bg-primary" />}
-      </span>
-      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-        active ? "bg-primary text-primary-foreground" : "border bg-card text-foreground")}>
-        <Icon name={icon} />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-sm font-bold">{title}</span>
-        <span className="mt-0.5 block text-xs text-muted-foreground">{text}</span>
-      </span>
-    </button>
-  );
-}
-
-export function Consent({ checked, disabled, onChange, children }: { checked: boolean; disabled: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
-  return (
-    <label className="flex cursor-pointer items-start gap-3 text-sm">
-      <input type="checkbox" className="check mt-0.5" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-      <span>{children}</span>
-    </label>
   );
 }
 

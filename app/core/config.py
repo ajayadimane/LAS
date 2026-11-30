@@ -1,6 +1,7 @@
 """Application settings. Everything the app needs comes from here or .env."""
 
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
@@ -16,6 +17,22 @@ class ServiceDetail(BaseModel):
     label: str
     field_id: str
     max_length: int = Field(default=100, ge=1, le=500)
+
+
+class SubServiceConfig(BaseModel):
+    """A follow-up to a reporting service, offered once its report is ready
+    (user, 2026-11-30): DPR Reanalysis reruns the analysis on a revised DPR;
+    DPR Correction is done by the LAS team, who upload the corrected DPR.
+    Paid like a service (Pay now / Pay later, no joining fee), but tracked in
+    our Postgres (app/services/sub_services.py), not vendor custom fields."""
+
+    code: str = Field(pattern=r"^[A-Z][A-Z0-9_]*$")
+    name: str
+    fee: int = Field(ge=0)
+    description: str = ""
+    # The service whose ready report unlocks this one.
+    parent: str
+    kind: Literal["reanalysis", "correction"]
 
 
 class ServiceConfig(BaseModel):
@@ -97,6 +114,28 @@ DEFAULT_SERVICES = [
         fee=500,
         description="Validate the third-party quotation.",
         field_id="Doc_Verification",
+    ),
+]
+
+
+DEFAULT_SUB_SERVICES = [
+    SubServiceConfig(
+        code="DPR_REANALYSIS",
+        name="DPR Reanalysis",
+        fee=500,
+        description="Upload the revised DPR and we analyse it again: a new "
+        "report version, the earlier ones kept.",
+        parent="DPR_ANALYSIS",
+        kind="reanalysis",
+    ),
+    SubServiceConfig(
+        code="DPR_CORRECTION",
+        name="DPR Correction",
+        fee=1500,
+        description="Our team corrects the DPR against the report's findings "
+        "and sends you the corrected DPR.",
+        parent="DPR_ANALYSIS",
+        kind="correction",
     ),
 ]
 
@@ -428,6 +467,17 @@ class Settings(BaseSettings):
         default_factory=lambda: [s.model_copy() for s in DEFAULT_SERVICES]
     )
     joining_fee: int = 295
+    # Follow-ups to a ready report (DPR Reanalysis, DPR Correction). Override
+    # with a JSON list in the SUB_SERVICES env var.
+    sub_services: list[SubServiceConfig] = Field(
+        default_factory=lambda: [s.model_copy() for s in DEFAULT_SUB_SERVICES]
+    )
+    # The LAS team's key for uploading a corrected DPR
+    # (PUT /internal/v1/dpr-corrections/{order_id}/deliverable). None = that
+    # route is off; scripts/deliver_dpr_correction.py works without it.
+    dpr_correction_api_key: SecretStr | None = None
+    # A corrected DPR may be larger than a customer upload.
+    dpr_correction_max_bytes: int = 20 * 1024 * 1024
     # Who verifies the borrower's documents (KYC, land records, credit
     # bureau) and under which of our services. The DPR analysis never does;
     # every CAM says so, with this provider, service and its fee.

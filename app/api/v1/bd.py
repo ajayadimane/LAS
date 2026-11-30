@@ -19,6 +19,7 @@ from app.api.uploads import file_response, read_upload
 from app.clients.vendor_client import VendorCallContext
 from app.core.config import Settings
 from app.core.exceptions import error_details
+from app.core.logging import get_logger
 from app.schemas.bd import (
     BdCustomer,
     BdCustomerList,
@@ -26,6 +27,7 @@ from app.schemas.bd import (
     CreateCustomerResponse,
     CreateLoginResponse,
     OpenWalletResponse,
+    OptedService,
     UpdateAddressRequest,
     UpdateCustomerResponse,
     UpdateEmailRequest,
@@ -63,6 +65,9 @@ from app.services.enrolment import (
     UnknownServiceError,
 )
 from app.services.otp import OtpService
+from app.services.sub_services import awaiting_bd
+
+logger = get_logger(__name__)
 
 router = APIRouter(prefix="/bd", tags=["bd"])
 
@@ -91,12 +96,36 @@ def get_bd_id(
 
 @router.get("/customers", response_model=BdCustomerList)
 async def list_customers(
+    request: Request,
     bd_id: str = Depends(get_bd_id),
     service: BdService = Depends(get_bd_service),
+    settings: Settings = Depends(get_app_settings),
     ctx: VendorCallContext = Depends(get_authenticated_context),
 ) -> BdCustomerList:
-    """The customers registered under the signed-in BD."""
-    return await service.customers(bd_id, ctx)
+    """The customers registered under the signed-in BD. `requests` includes
+    their own DPR Reanalysis / DPR Correction orders waiting for this BD."""
+    listing = await service.customers(bd_id, ctx)
+    engine = core_db_engine(request)
+    if engine is not None and listing.customers:
+        try:
+            waiting = await asyncio.to_thread(
+                awaiting_bd, engine, [c.person_id for c in listing.customers]
+            )
+        except Exception:  # the list must not fail over an add-on
+            logger.exception("sub_service_requests_unavailable broker_id=%s", bd_id)
+            waiting = {}
+        names = {s.code: s.name for s in settings.sub_services}
+        for customer in listing.customers:
+            customer.requests += [
+                OptedService(
+                    code=o.code,
+                    name=names.get(o.code, o.code),
+                    fee=o.amount,
+                    status="Awaiting BD",
+                )
+                for o in waiting.get(customer.person_id, [])
+            ]
+    return listing
 
 
 @router.get("/customers/{person_id}", response_model=BdCustomer)

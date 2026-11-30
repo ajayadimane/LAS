@@ -100,7 +100,12 @@ def settle(engine, person_id: str, codes: list[str], settled_by: str) -> list[st
 def requeue_report_sync(engine, person_id: str, codes: list[str]) -> int:
     """After the customer paid: write the held-back report PDF to the wallet
     (and email the BD) on the intake worker's next pass."""
-    refs = [f"wallet-person-custom-field:{person_id}:{c}" for c in codes]
+    from app.services.sub_services import parent_of
+
+    # A sub-service order's due (<CODE>#<order_id>) unlocks its parent's
+    # report (the reanalysis version).
+    parents = [parent_of(engine, c) if "#" in c else c for c in codes]
+    refs = [f"wallet-person-custom-field:{person_id}:{c}" for c in parents if c]
     with engine.begin() as conn:
         return conn.execute(
             text("""
@@ -153,4 +158,10 @@ async def outstanding(
             continue
         amount = row.amount if row is not None and row.amount is not None else s.fee
         out.append(Outstanding(s.code, s.name, amount))
+    if engine is not None:
+        # Pay later sub-service orders (DPR Reanalysis, DPR Correction).
+        from app.services.sub_services import order_dues
+
+        for d in await asyncio.to_thread(order_dues, engine, settings, person_id):
+            out.append(Outstanding(d.code, d.name, d.amount))
     return out

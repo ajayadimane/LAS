@@ -63,6 +63,7 @@ from app.services.intake.vendor_session import (
 )
 from app.services.mailer import Mail, Mailer, MailNotConfiguredError, MailSendError
 from app.services.service_fields import ServiceFields, field_value, same
+from app.services.sub_services import order_for_run, run_payment_due
 
 logger = get_logger(__name__)
 
@@ -188,12 +189,22 @@ class IntakeProcessor:
             " ".join(p for p in (person.first_name, person.last_name) if p) or person_id
         )
         changes = {fields.status: self._settings.service_report_ready_value}
-        if await self._payment_due(person_id, code, values, fields):
+        order_due = await asyncio.to_thread(run_payment_due, engine, item.run_id)
+        if order_due or await self._payment_due(person_id, code, values, fields):
             # Pay later, customer not paid yet: the report is locked, so its
             # PDF is held back from the wallet; re-synced once settled.
             await self._enrolment._write(person_id, values, changes, ctx)  # noqa: SLF001
             owed = await outstanding(self._enrolment, engine, person_id, None, ctx)
-            amount = next((i.amount for i in owed if i.code == code), svc.fee)
+            order = (
+                await asyncio.to_thread(order_for_run, engine, item.run_id)
+                if order_due
+                else None
+            )
+            amount = (
+                order.amount
+                if order is not None
+                else next((i.amount for i in owed if i.code == code), svc.fee)
+            )
             emailed = await self._email_bd(
                 person_id,
                 person.broker_id,

@@ -15,6 +15,10 @@ import { UpiQr, upiLink } from "@/components/ui/UpiQr";
 import { UPI_ID } from "@/data/catalog";
 import { Icon } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { useSubServices } from "@/api/subServices";
+import { SubServicesPanel, reanalysisDueCodes } from "@/components/SubServicesPanel";
+
+const SCOPE = { viewer: "customer" } as const;
 
 /**
  * The customer-facing mirror of AnalysisReportCard (BD's customer preview):
@@ -32,7 +36,11 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
   const [showAnnexures, setShowAnnexures] = useState(false);
   const annexures = useMyServiceReportAnnexures(service.code, enabled && showAnnexures);
   const dues = useMyDues();
-  const owed = dues.data?.dues.find((d) => d.code === service.code)?.amount ?? null;
+  const subServices = useSubServices(SCOPE, enabled);
+  // The report's latest version may be locked by an unpaid Pay later reanalysis too.
+  const owedCodes = [service.code, ...reanalysisDueCodes(subServices.data, service.code)];
+  const owedItems = dues.data?.dues.filter((d) => owedCodes.includes(d.code)) ?? [];
+  const owed = owedItems.length ? owedItems.reduce((sum, d) => sum + d.amount, 0) : null;
   if (!enabled) return null;
 
   return (
@@ -88,6 +96,8 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
           </ReportPaymentDue>
         }
       />
+
+      <SubServicesPanel scope={SCOPE} parentCode={service.code} />
     </div>
   );
 }

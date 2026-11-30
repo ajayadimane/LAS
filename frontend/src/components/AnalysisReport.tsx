@@ -17,6 +17,8 @@ import { UpiQr, upiLink } from "@/components/ui/UpiQr";
 import { UPI_ID } from "@/data/catalog";
 import { Icon } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { useSubServices } from "@/api/subServices";
+import { SubServicesPanel, reanalysisDueCodes } from "@/components/SubServicesPanel";
 
 /**
  * One opted service's DPR analysis report (BD's customer preview, Payment
@@ -37,7 +39,12 @@ export function AnalysisReportCard({ bdId, personId, service }: { bdId: string; 
   const annexures = useServiceReportAnnexures(bdId, personId, service.code, enabled && showAnnexures);
   const dues = useCustomerDues(bdId, personId);
   const confirm = useConfirmCustomerPaid(bdId, personId);
-  const owed = dues.data?.dues.find((d) => d.code === service.code)?.amount ?? null;
+  const scope = { viewer: "bd", bdId, personId } as const;
+  const subServices = useSubServices(scope, enabled);
+  // The report's latest version may be locked by an unpaid Pay later reanalysis too.
+  const owedCodes = [service.code, ...reanalysisDueCodes(subServices.data, service.code)];
+  const owedItems = dues.data?.dues.filter((d) => owedCodes.includes(d.code)) ?? [];
+  const owed = owedItems.length ? owedItems.reduce((sum, d) => sum + d.amount, 0) : null;
   if (!enabled) return null;
 
   return (
@@ -89,13 +96,15 @@ export function AnalysisReportCard({ bdId, personId, service }: { bdId: string; 
               You stood guarantor for this payment. Neither you nor the customer can open the report until the
               customer pays you and you confirm it here.
             </p>
-            <Button className="mt-2" size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate([service.code])}>
+            <Button className="mt-2" size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate(owedItems.map((d) => d.code))}>
               {confirm.isPending ? "Confirming…" : "Customer has paid"}
             </Button>
             {confirm.isError && <p className="mt-2 text-xs text-destructive">Could not record the payment. Please try again.</p>}
           </ReportPaymentDue>
         }
       />
+
+      <SubServicesPanel scope={scope} parentCode={service.code} />
     </div>
   );
 }

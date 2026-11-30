@@ -3,11 +3,13 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useBdCustomer } from "@/api/bd";
 import { ApiError } from "@/api/client";
 import { useCustomerServices } from "@/api/services";
+import { useSubServices } from "@/api/subServices";
 import { useSession } from "@/auth/AuthContext";
 import { AnalysisReportCard } from "@/components/AnalysisReport";
 import { PaymentsTable, usePayments } from "@/components/PaymentsTable";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Notice } from "@/components/ui/Notice";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionCard } from "@/components/ui/SectionCard";
@@ -47,6 +49,12 @@ export default function CustomerPreview() {
   const customer = query.data;
   const [editing, setEditing] = useState(false);
   const payments = useCustomerServices(session.userId, customer?.person_id ?? null);
+  // DPR Reanalysis / Correction the customer asked for, waiting for this BD.
+  const subServices = useSubServices(
+    { viewer: "bd", bdId: session.userId, personId: customer?.person_id ?? "" },
+    !!customer?.person_id,
+  );
+  const waiting = subServices.data?.orders.filter((o) => o.status === "AWAITING_BD") ?? [];
   const { totalPaid } = usePayments(payments.data);
   const notFound = query.error instanceof ApiError && query.error.status === 404;
 
@@ -107,6 +115,15 @@ export default function CustomerPreview() {
       />
       {/* Every step of an existing customer can be opened; empty ones say what is missing. */}
       <Stepper className="mt-6" steps={STEPS} current={step} completed={completed} reachable={STEPS.length} onSelect={go} />
+
+      {step !== 4 && waiting.length > 0 && (
+        <Notice tone="warning" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <span>The customer asked for {waiting.map((o) => o.name).join(" and ")}: authorize or decline it under Analysis.</span>
+          <Button size="sm" variant="outline" className="rounded-lg" onClick={() => go(4)}>
+            Review <Icon name="right" className="h-3.5 w-3.5" />
+          </Button>
+        </Notice>
+      )}
 
       {step === 1 && (
         <SectionCard className="mt-6" step={1} title="Customer details" subtitle="Personal identification and residential address."

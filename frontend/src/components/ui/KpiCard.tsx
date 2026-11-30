@@ -47,25 +47,28 @@ interface KpiCardProps {
   action?: ReactNode;
   /** Colours the label and value with the tone (Correction Summary cards). */
   toneText?: boolean;
+  /** "lg": the dashboard's headline cards. */
+  size?: "md" | "lg";
   className?: string;
 }
 
-export function KpiCard({ label, value, tone = "plain", icon, caption, dot, action, toneText, className }: KpiCardProps) {
+export function KpiCard({ label, value, tone = "plain", icon, caption, dot, action, toneText, size = "md", className }: KpiCardProps) {
   const t = tones[tone];
   const accent = toneText ? t.strong : t.text;
+  const lg = size === "lg";
   return (
-    <div className={cn("flex flex-col rounded-2xl border p-5 shadow-sm", t.card, className)}>
+    <div className={cn("flex flex-col rounded-2xl border shadow-sm", lg ? "min-h-[188px] p-6" : "p-5", t.card, className)}>
       <div className="flex items-start justify-between gap-3">
-        <p className={cn("max-w-[11rem] text-sm font-semibold leading-snug", accent)}>{label}</p>
+        <p className={cn("font-semibold leading-snug", lg ? "max-w-[13rem] text-base" : "max-w-[11rem] text-sm", accent)}>{label}</p>
         {icon && (
-          <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", t.icon)}>
-            <Icon name={icon} className="h-5 w-5" />
+          <span className={cn("flex shrink-0 items-center justify-center rounded-xl", lg ? "h-12 w-12" : "h-10 w-10", t.icon)}>
+            <Icon name={icon} className={lg ? "h-6 w-6" : "h-5 w-5"} />
           </span>
         )}
       </div>
-      <div className={cn("mt-2 text-3xl font-extrabold tracking-tight", accent)}>{value}</div>
+      <div className={cn("font-extrabold tracking-tight", lg ? "mt-3 text-4xl" : "mt-2 text-3xl", accent)}>{value}</div>
       {(caption || action) && (
-        <div className="mt-auto flex items-center justify-between gap-3 pt-2 text-xs">
+        <div className={cn("mt-auto flex items-center justify-between gap-3 pt-3", lg ? "text-sm" : "text-xs")}>
           {caption && (
             <span className={cn("flex items-center gap-1.5 font-medium", toneText ? t.strong : t.caption)}>
               {dot && <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" aria-hidden="true" />}

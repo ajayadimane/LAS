@@ -89,7 +89,7 @@ export default function BdDashboard() {
     <div className="flex min-h-full flex-col bg-background lg:flex-row">
       <AppSidebar roleLabel="BD workspace" userName="Business Developer" userPhone={`ID ${session.userId}`} items={NAV} onSignOut={clearSession} />
 
-      <main className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-10 lg:py-8">
+      <main className="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-8 lg:py-8">
         <PageHeader
           title="Welcome back"
           subtitle={<span className="mt-1 inline-block rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-foreground">BD ID: {session.userId}</span>}
@@ -109,12 +109,28 @@ export default function BdDashboard() {
           }
         />
 
-        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-          <KpiCard label="Total Customers Onboarded" value={stat(counts.all)} tone="warning" icon="usercheck"
+        <section className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-primary/20 bg-gradient-to-r from-accent via-card to-accent/40 px-6 py-5 shadow-sm">
+          <div className="flex min-w-0 items-center gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-success/60 text-accent-foreground shadow-sm">
+              <Icon name="userplus" className="h-7 w-7" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold leading-6">Start Customer Onboarding</h2>
+              <p className="mt-0.5 text-sm font-medium text-muted-foreground">Start a new customer onboarding journey.</p>
+            </div>
+          </div>
+          <Button size="xl" className="cta-pop" onClick={() => navigate(paths.bdAddCustomer)}>
+            <Icon name="plus" className="h-5 w-5" /> Add Customer
+          </Button>
+        </section>
+
+        <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
+          <KpiCard size="lg" label="Total Customers Onboarded" value={stat(counts.all)} tone="warning" icon="usercheck"
             caption="All active client portfolios" dot />
-          <KpiCard label="Awaiting Your Authorization" value={stat(counts.requests)} tone="info" icon="shieldcheck"
+          <KpiCard size="lg" label="Awaiting Your Authorization" value={stat(counts.requests)} tone="info" icon="shieldcheck"
             caption="Requires BD sign-off" dot />
           <KpiCard
+            size="lg"
             label="Total Service Fee Collected"
             tone="success"
             icon="rupee"
@@ -137,13 +153,8 @@ export default function BdDashboard() {
           />
         </div>
 
-        <div className="my-6 flex justify-center">
-          <Button size="lg" className="cta-pop" onClick={() => navigate(paths.bdAddCustomer)}>
-            <Icon name="plus" /> Add New Customer
-          </Button>
-        </div>
 
-        <section className="overflow-hidden rounded-2xl border bg-card shadow-card">
+        <section className="mt-6 overflow-hidden rounded-2xl border bg-card shadow-card">
           <div className="flex flex-wrap items-center gap-2.5 p-5">
             {chips.map(([value, label, tone]) => (
               <FilterChip key={value} label={label} count={query.isPending ? undefined : counts[value]} tone={tone}

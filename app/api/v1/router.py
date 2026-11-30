@@ -8,6 +8,7 @@ from app.api.v1 import (
     identity,
     otp,
     persons,
+    sub_services,
     wallet,
 )
 
@@ -24,6 +25,8 @@ api_router.include_router(persons.router)
 api_router.include_router(bd.router)
 api_router.include_router(wallet.router)
 api_router.include_router(customer.router)
+api_router.include_router(sub_services.bd_router)
+api_router.include_router(sub_services.customer_router)
 # custom_fields also owns person-scoped paths (/persons/{id}/custom-fields).
 # Those never collide with the persons router: no two routes share a
 # (method, path) shape. Registration order is not load-bearing, and
