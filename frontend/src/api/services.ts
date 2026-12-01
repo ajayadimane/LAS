@@ -114,6 +114,9 @@ export interface CustomerService {
    * offered under that report only, never in the normal service list. */
   parent: string | null;
   follow_up: "reanalysis" | "correction" | null;
+  /** Its document is analysed into a report (DPR Analysis): upload it with
+   * document-with-analysis so the analysis starts at once. */
+  analysed?: boolean;
   /** Repeatable follow-ups: the latest order (round 1, 2, ...); null = never ordered. */
   round: number | null;
 }

@@ -6,6 +6,7 @@ import type {
   AnalysisReport,
   CustomerServices,
   DocumentUploadResponse,
+  DocumentWithAnalysisResponse,
   Dues,
   PaymentChoice,
   PaymentResponse,
@@ -73,7 +74,7 @@ export const useUploadMyDocumentForAnalysis = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ code, file }: { code: string; file: File }) =>
-      api.put<unknown>(
+      api.put<DocumentWithAnalysisResponse>(
         `customer/services/${encodeURIComponent(code)}/document-with-analysis?filename=${encodeURIComponent(file.name)}`,
         file,
       ),

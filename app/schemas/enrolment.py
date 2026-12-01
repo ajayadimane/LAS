@@ -160,6 +160,12 @@ class CustomerService(BaseModel):
         "never in the normal service list.",
     )
     follow_up: Literal["reanalysis", "correction"] | None = None
+    analysed: bool = Field(
+        default=False,
+        description="Its document is analysed into a report (DPR Analysis, DPR "
+        "Reanalysis): upload it with `document-with-analysis` so the analysis "
+        "is queued at once.",
+    )
     round: int | None = Field(
         default=None,
         description="Repeatable follow-ups: the latest order (1, 2, ...); the "

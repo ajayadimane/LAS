@@ -142,6 +142,15 @@ def test_the_customer_sees_their_requests(client, person):
     assert (geo["requested"], geo["opted"], geo["can_upload"]) == (True, False, False)
 
 
+def test_only_report_services_are_uploaded_for_analysis(client, person):
+    """The dashboard uploads `analysed` services with document-with-analysis,
+    so a DPR starts its analysis as soon as it arrives."""
+    body = client.get("/api/v1/customer/services", headers=ME).json()
+    analysed = {s["code"] for s in body["services"] if s["analysed"]}
+    assert "DPR_ANALYSIS" in analysed
+    assert not {"GEO_CHECK", "DPR_GENERATION", "DOC_VERIFICATION"} & analysed
+
+
 # --- the BD's side -------------------------------------------------------
 
 

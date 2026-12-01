@@ -232,8 +232,10 @@ def test_state_is_per_service(client, person):
         "details": [],
         "parent": None,
         "follow_up": None,
+        "analysed": False,
         "round": None,
     }
+    assert by_code["DPR_ANALYSIS"]["analysed"] is True
     assert by_code["DPR_ANALYSIS"]["payment_mode"] == "Pay now"
     assert by_code["DPR_ANALYSIS"]["document"] is None
     assert by_code["DPR_GENERATION"]["opted"] is False

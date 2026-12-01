@@ -77,24 +77,24 @@ export const CustomerGuide = forwardRef<HTMLElement, CustomerGuideProps>(functio
     {
       title: "Wait for your Business Associate",
       icon: "usercheck",
-      body: <>Your Business Associate confirms your payment, or approves your Pay later request. Until then the service shows <b>Waiting for BA</b> in <b>My services</b>.</>,
+      body: <>Your Business Associate confirms your payment, or approves your Pay later request. Until then the service's card shows <b>Waiting for BA</b>.</>,
     },
     {
       title: "Upload your documents",
       icon: "cloudupload",
-      body: <>Once confirmed, press <b>Upload</b> next to the service in <b>My services</b>. PDF, JPG or PNG files are accepted. If your documents are rejected, upload them again.</>,
+      body: <>Once confirmed, open the service's card and press <b>Upload</b>. PDF, JPG or PNG files are accepted. If your documents are rejected, upload them again.</>,
       tip: "Documents are locked once they are approved.",
-      action: <Button size="sm" variant="outline" className="rounded-lg" onClick={onShowMyServices}><Icon name="upload" /> Go to My services</Button>,
+      action: <Button size="sm" variant="outline" className="rounded-lg" onClick={onShowMyServices}><Icon name="upload" /> Go to my services</Button>,
     },
     {
       title: "Track the progress",
       icon: "chartsearch",
-      body: <>Each service moves through <b>Upload → Approval → Analysis → Report</b>. The progress bar and status in <b>My services</b> show where it is.</>,
+      body: <>Each service moves through <b>Upload → Approval → Analysis → Report</b>. The progress bar and status on the service's card show where it is.</>,
     },
     {
       title: "View your report",
       icon: "report",
-      body: <>When the status says <b>Report ready</b>, press <b>View report</b> to read and download it.</>,
+      body: <>When the status says <b>Report ready</b>, open the service's card and go to <b>Report</b> to read and download it.</>,
       tip: "With Pay later, the report opens once your payment has been received.",
     },
   ];

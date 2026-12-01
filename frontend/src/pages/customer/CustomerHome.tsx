@@ -1,27 +1,33 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { downloadMyDocument, useMyProfile, useMyServices, useRequestServices, useUploadMyDocument } from "@/api/customer";
+import { useMyProfile, useMyServices, useRequestServices } from "@/api/customer";
 import { mainServices, useCatalog, type CatalogService, type CustomerService, type PaymentChoice, type Pricing, type ServiceDetails } from "@/api/services";
 import { FeeTag, PriceBreakdown, SavingsHint } from "@/components/PriceBreakdown";
 import { FollowUpServices } from "@/components/SubServicesPanel";
-import { DetailsSummary, ServiceDetailsFields, detailsComplete, detailsPayload } from "@/components/ServiceDetailsFields";
+import { ServiceDetailsFields, detailsComplete, detailsPayload } from "@/components/ServiceDetailsFields";
 import { useWalletBalance } from "@/api/wallet";
 import { useSession } from "@/auth/AuthContext";
 import { clearSession } from "@/auth/session";
-import { CustomerAnalysisReport } from "@/components/CustomerAnalysisReport";
+import {
+  CustomerServiceDetails,
+  type DetailTab,
+  SERVICE_STEPS,
+  payLabel,
+  serviceProgress,
+  serviceStatus,
+} from "@/components/CustomerServiceDetails";
 import { CustomerGuide } from "@/components/CustomerGuide";
 import { AppSidebar, type NavItem } from "@/components/layout/AppSidebar";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
 import { ComingSoon } from "@/components/ui/ComingSoon";
-import { StatusPill, type Tone } from "@/components/ui/StatusPill";
+import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
 import { UpiQr, upiLink } from "@/components/ui/UpiQr";
 import { UPI_ID } from "@/data/catalog";
 import { cn } from "@/lib/cn";
 import { address, fullName, phone } from "@/lib/customer";
-import { isGuaranteed } from "@/lib/customerStatus";
 import { inr, inrShort } from "@/lib/format";
 import { serviceIcon } from "@/lib/serviceIcons";
 import { gstText, paidMode, quoteFor } from "@/lib/pricing";
@@ -36,38 +42,6 @@ import { paths } from "@/routes";
  * Feedback & grievance and Billing have no backend yet.
  */
 
-const STEPS = ["Upload", "Approval", "Analysis", "Report"];
-
-/** How far along the four steps a service is, from its lifecycle field. */
-const PROGRESS: Record<string, number> = { OPTED: 0, DOCS_UPLOADED: 1, APPROVED: 2, REPORT_READY: 4 };
-
-const statusKey = (raw: string | null) => (raw ?? "").trim().toUpperCase().replace(/[\s-]+/g, "_");
-const isPayLater = (s: CustomerService) => isGuaranteed(s.payment_mode);
-const isRejected = (s: CustomerService) => statusKey(s.status) === "REJECTED";
-
-function serviceStatus(s: CustomerService): { label: string; tone: Tone } {
-  if (s.requested) {
-    return isPayLater(s)
-      ? { label: "Waiting for BA guarantee", tone: "warning" }
-      : { label: "Waiting for BA to confirm payment", tone: "warning" };
-  }
-  switch (statusKey(s.status)) {
-    case "OPTED": return { label: "Upload documents", tone: "neutral" };
-    case "DOCS_UPLOADED": return { label: "Awaiting report", tone: "info" };
-    case "APPROVED": return { label: "Analysis in progress", tone: "info" };
-    case "REJECTED": return { label: "Documents rejected: upload again", tone: "warning" };
-    case "REPORT_READY": return { label: "Report ready", tone: "success" };
-    default: return { label: s.status ?? "Not started", tone: "neutral" };
-  }
-}
-
-/** The line under the service name: fee and how it is being paid. */
-function payLabel(s: CustomerService) {
-  if (s.requested) return isPayLater(s) ? "Pay later" : "Pay now";
-  if (statusKey(s.payment_status) === "PROCESSING") return "Payment processing";
-  return isPayLater(s) ? "Pay later" : "Paid";
-}
-
 export default function CustomerHome() {
   const navigate = useNavigate();
   const session = useSession()!; // RequireRole guarantees a customer session
@@ -80,9 +54,13 @@ export default function CustomerHome() {
     const open = params.get("open");
     return open === "wallet" ? "account" : open === "profile" ? "profile" : null;
   });
-  const [reportingService, setReportingService] = useState<CustomerService | null>(null);
+  // The service whose details sheet is open (by code, so it shows fresh data after a refetch).
+  const [detail, setDetail] = useState<{ code: string; tab: DetailTab } | null>(null);
+  const openDetail = (code: string, tab: DetailTab = "overview") => setDetail({ code, tab });
+  const closeDetail = useCallback(() => setDetail(null), []);
 
   const mine = state.data?.services.filter((s) => s.opted || s.requested) ?? [];
+  const detailService = detail ? state.data?.services.find((s) => s.code === detail.code) ?? null : null;
   const catalog = useCatalog();
   // A service picked from the "Our Services" grid opens the dialog on it.
   const [preselect, setPreselect] = useState<CatalogService | null>(null);
@@ -140,73 +118,44 @@ export default function CustomerHome() {
           open={guideOpen} onToggle={toggleGuide} onChooseService={() => setDialog("new")}
           onShowMyServices={() => myServicesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} />
 
-        <div className="mt-8 flex flex-wrap items-end justify-between gap-3">
+        <header ref={myServicesRef} className="mt-8 flex scroll-mt-6 flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="flex flex-wrap items-center gap-2 text-xl font-bold">
               Our Services <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Mandatory &amp; Add-ons</span>
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">Choose advisory and verification services tailored for your loan application.</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Choose advisory and verification services tailored for your loan application.
+              {mine.length > 0 && " Select an opted service to see its documents, payment and report."}
+            </p>
           </div>
           {catalog.data && (
             <StatusPill tone="info" icon="sparkle">{mainServices(catalog.data.services).length} options available</StatusPill>
           )}
-        </div>
+        </header>
 
-        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {catalog.isPending && <p className="text-sm text-muted-foreground">Loading services…</p>}
+        {catalog.data && <div className="mt-4"><SavingsHint pricing={catalog.data.pricing} /></div>}
+        {state.data?.payment_in_progress && (
+          <p className="mt-4 rounded-xl border border-warning-foreground/20 bg-warning/50 px-4 py-3 text-sm text-warning-foreground">
+            A payment is being confirmed. You can choose new services once it is done.
+          </p>
+        )}
+        <div className="mt-5 grid auto-rows-fr grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          {catalog.isPending && [0, 1, 2].map((i) => <ServiceCardSkeleton key={i} />)}
           {catalog.isError && <p className="text-sm text-destructive">{catalog.error.message}</p>}
           {catalog.data && mainServices(catalog.data.services).map((c) => (
             <ServiceCard key={c.code} service={c} pricing={catalog.data.pricing} state={mine.find((m) => m.code === c.code)}
               disabled={!state.data || state.data.payment_in_progress}
-              onChoose={() => { setPreselect(c); setDialog("new"); }} />
+              onChoose={() => { setPreselect(c); setDialog("new"); }}
+              onOpen={() => openDetail(c.code)} />
           ))}
         </div>
 
-        <section ref={myServicesRef} className="mt-8 scroll-mt-6 overflow-hidden rounded-2xl border bg-card shadow-card">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-5">
-            <h2 className="text-lg font-bold">My services</h2>
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Icon name="lock" className="h-3.5 w-3.5" /> Documents are locked once approved
-            </span>
+        {state.isError && (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 px-5 py-4 text-sm">
+            <span className="text-destructive">Couldn't load your services: {state.error.message}</span>
+            <Button variant="outline" size="sm" className="rounded-lg" onClick={() => state.refetch()}>Try again</Button>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-sm">
-              <thead className="border-y bg-accent/70 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                <tr>
-                  <th className="px-5 py-4">Service</th>
-                  <th className="px-5 py-4">Documents</th>
-                  <th className="px-5 py-4">Progress</th>
-                  <th className="px-5 py-4">Status</th>
-                  <th className="px-5 py-4">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {state.isPending ? (
-                  <Message>Loading your services…</Message>
-                ) : state.isError ? (
-                  <Message>
-                    <p>{state.error.message}</p>
-                    <Button variant="outline" size="sm" className="mt-3 rounded-lg" onClick={() => state.refetch()}>Try again</Button>
-                  </Message>
-                ) : mine.length === 0 ? (
-                  <Message>
-                    <p>You haven't opted into any services yet.</p>
-                    <Button size="sm" className="mt-3 rounded-lg" onClick={() => setDialog("new")}>
-                      <Icon name="plus" /> Choose new service
-                    </Button>
-                  </Message>
-                ) : (
-                  mine.map((s) => <ServiceRow key={s.code} service={s} onViewReport={() => setReportingService(s)} />)
-                )}
-              </tbody>
-            </table>
-          </div>
-          {state.data?.payment_in_progress && (
-            <p className="border-t bg-warning/40 px-5 py-3 text-sm text-warning-foreground">
-              A payment is being confirmed. You can choose new services once it is done.
-            </p>
-          )}
-        </section>
+        )}
 
         {state.data && <FollowUpServices scope={{ viewer: "customer" }} services={state.data.services} />}
 
@@ -239,10 +188,8 @@ export default function CustomerHome() {
         )}
         <p className="text-xs text-muted-foreground">To update these details, contact your Business Associate.</p>
       </Dialog>
-      <Dialog open={reportingService !== null} onClose={() => setReportingService(null)}
-        title={reportingService ? `${reportingService.name}: analysis report` : "Analysis report"} large>
-        {reportingService && <CustomerAnalysisReport service={reportingService} />}
-      </Dialog>
+      <CustomerServiceDetails service={detailService} pricing={catalog.data?.pricing} open={detailService !== null}
+        initialTab={detail?.tab} onClose={closeDetail} />
       <Dialog open={dialog === "account"} onClose={() => setDialog(null)} title="Service Fee Account">
         <p className="text-sm text-muted-foreground">Current balance <span className="font-bold text-foreground">{balance}</span></p>
         {wallet.data && wallet.data.locked_amount !== null && wallet.data.locked_amount > 0 && (
@@ -273,141 +220,109 @@ function writeGuidePref(open: boolean) {
   }
 }
 
-/** One catalogue service in the "Our Services" grid; opted ones show their status. */
-function ServiceCard({ service: c, pricing, state, disabled, onChoose }: {
+/** One catalogue service in the "Our Services" grid. Opted ones show their progress and open their details. */
+function ServiceCard({ service: c, pricing, state, disabled, onChoose, onOpen }: {
   service: CatalogService;
   pricing: Pricing;
   state: CustomerService | undefined;
   disabled: boolean;
   onChoose: () => void;
+  onOpen: () => void;
 }) {
   const taken = !!state;
   const status = state ? serviceStatus(state) : null;
+  const full = c.prices.pay_later;
+  const now = c.prices.pay_now;
+  const cta = taken ? "View details" : c.external ? (c.portal_url ? "Visit partner portal" : "On partner portal") : "Opt in";
+
   const inner = (
     <>
-      <div className="flex items-start justify-between gap-2">
-        <span className={cn("flex h-11 w-11 items-center justify-center rounded-xl border",
-          taken ? "border-primary bg-primary text-primary-foreground" : "bg-card text-accent-foreground")}>
-          <Icon name={serviceIcon(c.code)} className="h-5 w-5" />
+      <div className="flex items-start justify-between gap-3">
+        <span className={cn("flex h-12 w-12 items-center justify-center rounded-2xl transition-colors",
+          taken ? "bg-primary text-primary-foreground shadow-cta" : "bg-accent text-accent-foreground group-hover:bg-primary group-hover:text-primary-foreground")}>
+          <Icon name={serviceIcon(c.code)} className="h-6 w-6" />
         </span>
-        {taken && <StatusPill tone="success" icon="checkcircle" className="mr-auto ml-2 mt-2.5">Opted</StatusPill>}
-        <span aria-hidden="true" className={cn("flex h-5 w-5 items-center justify-center rounded-md border",
-          taken ? "border-primary bg-primary text-primary-foreground" : "bg-card")}>
-          {taken && <Icon name="check" className="h-3.5 w-3.5" />}
-        </span>
+        {taken ? (
+          <StatusPill tone="success" icon="checkcircle">Opted</StatusPill>
+        ) : c.external ? (
+          <StatusPill tone="info" icon="globe">Partner</StatusPill>
+        ) : now.total < full.total ? (
+          <StatusPill tone="success" icon="sparkle">Save {inrShort(full.total - now.total)}</StatusPill>
+        ) : null}
       </div>
-      <p className="mt-3 flex flex-wrap items-center gap-2 text-lg font-bold">
-        {c.name}
-        {status && <StatusPill tone={status.tone}>{status.label}</StatusPill>}
-      </p>
-      <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{c.description}</p>
-      <div className="mt-auto flex items-end justify-between gap-2 border-t pt-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Service fee</p>
-          <p className="text-xs text-muted-foreground">
-            {taken ? "Included in workflow" : c.external ? "On partner portal" : "One-time payment"}
-          </p>
+
+      <p className="mt-4 text-lg font-bold leading-snug">{c.name}</p>
+      <p className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-muted-foreground">{c.description}</p>
+
+      {state && status && (
+        <div className="mt-4 rounded-xl border bg-card/80 p-3">
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Progress</span>
+            <StatusPill tone={status.tone} dot>{status.label}</StatusPill>
+          </div>
+          <ProgressBar service={state} />
         </div>
-        <FeeTag prices={c.prices} pricing={pricing} className={cn(taken && "text-accent-foreground")} />
+      )}
+
+      <div className="mt-auto flex items-end justify-between gap-3 border-t pt-4">
+        {taken && state ? (
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{payLabel(state)}</p>
+            <p className="text-lg font-extrabold tabular-nums">{inrShort(state.prices[paidMode(state.payment_mode)].total)}</p>
+          </div>
+        ) : (
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Service fee</p>
+            <p className="text-lg font-extrabold tabular-nums">{inrShort(full.fee)}</p>
+            <p className="text-[11px] text-muted-foreground">+ {gstText(pricing)} = {inrShort(full.total)}</p>
+          </div>
+        )}
+        <span className={cn("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors",
+          taken ? "border bg-card text-foreground group-hover:border-primary group-hover:text-primary"
+            : "bg-primary text-primary-foreground group-hover:bg-primary/90")}>
+          {cta} {!(c.external && !c.portal_url) && <Icon name="right" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
+        </span>
       </div>
     </>
   );
-  const box = cn("flex min-h-[13rem] flex-col gap-0 rounded-2xl border p-4 pt-3.5 text-left transition-colors",
-    taken ? "border-primary/60 bg-accent shadow-card" : "bg-gradient-to-br from-accent/60 to-card hover:border-primary/40");
+  const box = cn("group relative flex h-full flex-col rounded-2xl border p-5 text-left transition-all duration-200",
+    taken ? "border-primary/40 bg-gradient-to-br from-accent to-card shadow-card"
+      : "bg-card shadow-card hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary");
 
-  if (taken) return <div className={box}>{inner}</div>;
+  if (taken) return <button type="button" className={cn(box, "hover:-translate-y-1 hover:shadow-lg")} onClick={onOpen}>{inner}</button>;
   if (c.external) {
     return c.portal_url
       ? <a href={c.portal_url} target="_blank" rel="noopener noreferrer" className={box}>{inner}</a>
       : <div className={box}>{inner}</div>;
   }
-  return <button type="button" className={cn(box, "disabled:opacity-60")} disabled={disabled} onClick={onChoose}>{inner}</button>;
+  return <button type="button" className={cn(box, "disabled:pointer-events-none disabled:opacity-60")} disabled={disabled} onClick={onChoose}>{inner}</button>;
 }
 
-function ServiceRow({ service: s, onViewReport }: { service: CustomerService; onViewReport: () => void }) {
-  const toast = useToast();
-  const upload = useUploadMyDocument();
-  const [opening, setOpening] = useState(false);
-  const doc = s.document;
-  const progress = PROGRESS[statusKey(s.status)] ?? 0;
-  const status = serviceStatus(s);
-  // A DPR Reanalysis's revised DPR is uploaded in its follow-up panel below "My services", for analysis.
-  const canUpload = s.can_upload && !s.parent && (!doc || isRejected(s));
-
-  const onFile = (file: File | undefined) => {
-    if (!file) return;
-    upload.mutate({ code: s.code, file }, {
-      onSuccess: () => toast(`${file.name} uploaded: sent for analysis`, "success"),
-    });
-  };
-
-  const view = async () => {
-    setOpening(true);
-    try {
-      await downloadMyDocument(s.code);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not open the document", "default");
-    } finally {
-      setOpening(false);
-    }
-  };
-
+function ProgressBar({ service }: { service: CustomerService }) {
+  const done = serviceProgress(service);
   return (
-    <tr>
-      <td className="px-5 py-5 align-top">
-        <p className="font-bold">{s.name}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{inrShort(s.prices[paidMode(s.payment_mode)].total)} incl. GST, {payLabel(s)}</p>
-        <DetailsSummary details={s.details} />
-      </td>
-      <td className="space-y-1.5 px-5 py-5">
-        {doc ? (
-          <div className="flex items-center gap-2">
-            <span className="text-primary"><Icon name="file" /></span>
-            <span className="max-w-[180px] truncate">{doc.name}</span>
-            <button className="font-medium text-primary hover:underline disabled:opacity-60" disabled={opening} onClick={view}>
-              {opening ? "Opening…" : "View"}
-            </button>
-          </div>
-        ) : (
-          <span className="text-muted-foreground">
-            {s.requested ? (isPayLater(s) ? "Locked until BA guarantee" : "Locked until payment is confirmed") : "None yet"}
-          </span>
-        )}
-      </td>
-      <td className="px-5 py-5">
-        <div className="flex gap-1.5">
-          {STEPS.map((step, i) => (
-            <div key={step} className="w-12">
-              <div className={cn("h-1 rounded-full", i < progress ? "bg-primary" : "bg-border")} />
-              <p className="mt-2 text-[10px] text-muted-foreground">{step}</p>
-            </div>
-          ))}
-        </div>
-      </td>
-      <td className="px-5 py-5"><StatusPill tone={status.tone}>{status.label}</StatusPill></td>
-      <td className="px-5 py-5">
-        <div className="flex flex-wrap items-center gap-2">
-          {canUpload ? (
-            <label className={cn("inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90",
-              upload.isPending && "pointer-events-none opacity-60")}>
-              <Icon name="upload" /> {upload.isPending ? "Uploading…" : "Upload"}
-              <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="sr-only" disabled={upload.isPending}
-                onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
-            </label>
-          ) : s.requested ? (
-            <span className="text-xs text-muted-foreground">Waiting for your BA</span>
-          ) : (
-            <span className="text-muted-foreground">No action needed</span>
-          )}
-          {doc && (
-            <Button size="sm" variant="outline" className="rounded-lg" onClick={onViewReport}>
-              <Icon name="report" /> View report
-            </Button>
-          )}
-        </div>
-        {upload.isError && <p className="mt-1 text-xs text-destructive">{upload.error.message}</p>}
-      </td>
-    </tr>
+    <div className="flex gap-1" aria-label={`${done} of ${SERVICE_STEPS.length} steps done`}>
+      {SERVICE_STEPS.map((step, i) => (
+        <span key={step} title={step}
+          className={cn("h-1.5 flex-1 rounded-full", i < done ? "bg-primary" : i === done ? "bg-primary/30" : "bg-border")} />
+      ))}
+    </div>
+  );
+}
+
+function ServiceCardSkeleton() {
+  return (
+    <div className="flex h-64 animate-pulse flex-col rounded-2xl border bg-card p-5">
+      <div className="h-12 w-12 rounded-2xl bg-muted" />
+      <div className="mt-4 h-5 w-2/3 rounded bg-muted" />
+      <div className="mt-3 h-3 w-full rounded bg-muted" />
+      <div className="mt-2 h-3 w-4/5 rounded bg-muted" />
+      <div className="mt-auto flex justify-between border-t pt-4">
+        <div className="h-8 w-20 rounded bg-muted" />
+        <div className="h-9 w-24 rounded-lg bg-muted" />
+      </div>
+    </div>
   );
 }
 
@@ -625,13 +540,5 @@ function ServiceInfo({ s }: { s: CatalogService }) {
       <p className="text-sm font-bold">{s.name}</p>
       {s.description && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{s.description}</p>}
     </div>
-  );
-}
-
-function Message({ children }: { children: ReactNode }) {
-  return (
-    <tr>
-      <td colSpan={5} className="px-5 py-10 text-center text-muted-foreground">{children}</td>
-    </tr>
   );
 }

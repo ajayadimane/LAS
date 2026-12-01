@@ -236,6 +236,7 @@ class EnrolmentService:
             and s.follow_up != "correction",
             parent=s.parent,
             follow_up=s.follow_up,
+            analysed=s.reports,
             round=round_of(values, s) or None,
             details=[
                 ServiceDetailValue(
