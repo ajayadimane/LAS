@@ -98,6 +98,15 @@ def transfer(vendor):
 # --- catalogue -----------------------------------------------------------
 
 
+def test_the_catalogue_sends_the_upload_limits(client, settings):
+    """The dashboard checks a file against these before uploading it."""
+    uploads = client.get("/api/v1/services").json()["uploads"]
+    assert uploads == {
+        "max_bytes": settings.document_max_bytes,
+        "allowed_types": settings.document_allowed_types,
+    }
+
+
 def test_the_catalogue_comes_from_config_without_a_token(client, vendor):
     body = client.get("/api/v1/services").json()
     assert body["joining_fee"] == 295

@@ -112,6 +112,14 @@ class CatalogService(BaseModel):
     follow_up: Literal["reanalysis", "correction"] | None = None
 
 
+class UploadLimits(BaseModel):
+    """What a document upload may be (DOCUMENT_MAX_BYTES / DOCUMENT_ALLOWED_TYPES):
+    the dashboard checks a file against these before sending it."""
+
+    max_bytes: int
+    allowed_types: list[str]
+
+
 class Catalog(BaseModel):
     """The services the dashboard sells. From our config, not the vendor."""
 
@@ -120,6 +128,7 @@ class Catalog(BaseModel):
     )
     joining_fee_prices: Prices
     pricing: Pricing
+    uploads: UploadLimits
     services: list[CatalogService]
 
 

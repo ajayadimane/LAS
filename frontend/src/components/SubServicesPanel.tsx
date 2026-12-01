@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { ApiError } from "@/api/client";
-import { useMyDues, useMyServices, useRequestServices, useUploadMyDocumentForAnalysis } from "@/api/customer";
+import {
+  useMyDues,
+  useMyServiceReportSummary,
+  useMyServices,
+  useRequestServices,
+  useUploadMyDocumentForAnalysis,
+} from "@/api/customer";
+import { analysisFailed } from "@/api/reportLock";
 import {
   documentPath,
   dueCode,
@@ -10,6 +17,7 @@ import {
   useCustomerServices,
   useDecline,
   usePayment,
+  useServiceReportSummary,
   useUploadDocument,
   type CustomerService,
   type PaymentMode,
@@ -182,11 +190,7 @@ function StageView({ scope, service, stage, owed }: { scope: Scope; service: Cus
     case "awaiting-dpr":
       return <UploadRevised scope={scope} code={service.code} />;
     case "analysing":
-      return (
-        <Waiting icon="chartsearch" tone="info" title="Analysing the revised DPR" spin>
-          {service.document?.name} · Its report appears as its own card once ready.
-        </Waiting>
-      );
+      return <Analysing scope={scope} service={service} />;
     case "correcting":
       return (
         <Waiting icon="pencil" tone="info" title="Our team is correcting the DPR">
@@ -198,6 +202,43 @@ function StageView({ scope, service, stage, owed }: { scope: Scope; service: Cus
     default:
       return null;
   }
+}
+
+/** The iWallet status says "Docs uploaded" until the report is written back,
+ * so whether the analysis is still running or has failed comes from the run
+ * itself (the report summary's 403 status). */
+function Analysing({ scope, service }: { scope: Scope; service: CustomerService }) {
+  return scope.viewer === "bd"
+    ? <BdAnalysing bdId={scope.bdId} personId={scope.personId} service={service} />
+    : <MyAnalysing service={service} />;
+}
+
+function BdAnalysing({ bdId, personId, service }: { bdId: string; personId: string; service: CustomerService }) {
+  const summary = useServiceReportSummary(bdId, personId, service.code, true);
+  return <AnalysingView scope={{ viewer: "bd", bdId, personId }} service={service} failed={analysisFailed(summary.error)} />;
+}
+
+function MyAnalysing({ service }: { service: CustomerService }) {
+  const summary = useMyServiceReportSummary(service.code, true);
+  return <AnalysingView scope={{ viewer: "customer" }} service={service} failed={analysisFailed(summary.error)} />;
+}
+
+function AnalysingView({ scope, service, failed }: { scope: Scope; service: CustomerService; failed: boolean }) {
+  if (!failed) {
+    return (
+      <Waiting icon="chartsearch" tone="info" title="Analysing the revised DPR" spin>
+        {service.document?.name} · Its report appears as its own card once ready.
+      </Waiting>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <Waiting icon="alert" tone="warning" title="The analysis could not be completed">
+        {service.document?.name} · Upload it again to retry. If it fails again, contact support.
+      </Waiting>
+      <UploadRevised scope={scope} code={service.code} />
+    </div>
+  );
 }
 
 function Done({ scope, service, owed }: { scope: Scope; service: CustomerService; owed: boolean }) {

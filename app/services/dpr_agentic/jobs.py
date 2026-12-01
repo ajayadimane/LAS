@@ -13,6 +13,27 @@ from uuid import UUID, uuid4
 from sqlalchemy import create_engine, text
 
 
+def _set_report_branch(db, run_ids, status: str) -> None:
+    """Keeps dpr_analysis_branch_status.report_status in step with the run,
+    in the run's own transaction. Without it a FAILED run's report branch
+    stayed QUEUED forever, so anything reading it (the report gate's
+    report_status) still looked in progress. Only QUEUED/FAILED are set
+    here; COMPLETED comes with the artifact (branch_status.
+    mark_report_completed) and is never overwritten."""
+    ids = [str(r) for r in run_ids]
+    if not ids:
+        return
+    db.execute(
+        text("""
+            UPDATE dpr_analysis_branch_status
+            SET report_status=:status, updated_at=now()
+            WHERE run_id = ANY(CAST(:ids AS uuid[]))
+              AND report_status <> 'COMPLETED'
+        """),
+        {"status": status, "ids": ids},
+    )
+
+
 def engine_for(database_url: str, schema: str | None = None):
     """A pooled engine; `schema` (other than public) leads its search_path.
 
@@ -149,6 +170,8 @@ def requeue_failed(engine, run_id: str) -> bool:
         """),
             {"id": run_id},
         ).scalar_one_or_none()
+        if row is not None:
+            _set_report_branch(db, [row], "QUEUED")
     return row is not None
 
 
@@ -250,6 +273,8 @@ def finish(
                 "token": token,
             },
         ).scalar_one_or_none()
+        if row is not None and not success:
+            _set_report_branch(db, [row], "FAILED")
         return row is not None
 
 
@@ -276,6 +301,8 @@ def fail_stuck_run(engine, run_id: str, error_code: str) -> bool:
         """),
             {"id": run_id, "error_code": error_code},
         ).scalar_one_or_none()
+        if row is not None:
+            _set_report_branch(db, [row], "FAILED")
         return row is not None
 
 
@@ -493,4 +520,5 @@ def reap_exhausted(engine) -> list[str]:
             .scalars()
             .all()
         )
+        _set_report_branch(db, rows, "FAILED")
         return [str(r) for r in rows]

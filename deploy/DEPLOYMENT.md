@@ -144,7 +144,7 @@ SMTP_PASSWORD=<from dev team>
 OTP_REQUIRED=false
 OTP_TOKEN_SECRET=<generated>
 
-DOCUMENT_MAX_BYTES=5242880
+DOCUMENT_MAX_BYTES=15728640
 
 # Database (step 3)
 DPR_DATABASE_URL=postgresql+psycopg://core_app:<core_app password>@127.0.0.1:5432/las_demo

@@ -88,7 +88,10 @@ from app.services.dpr_agentic.upload_staging import (  # noqa: E402
     load_staged_upload,
     purge_terminal_staging,
 )
-from app.services.dpr_agentic.worker import run_claimed_analysis  # noqa: E402
+from app.services.dpr_agentic.worker import (  # noqa: E402
+    failure_origin,
+    run_claimed_analysis,
+)
 
 logger = get_logger(__name__)
 
@@ -242,10 +245,11 @@ async def process_one(
         if not claimed:
             fail_stuck_run(engine, run_id, type(exc).__name__)
         logger.warning(
-            "dpr_run_failed run_id=%s duration_ms=%d error=%s",
+            "dpr_run_failed run_id=%s duration_ms=%d error=%s origin=%s",
             run_id,
             int((time.monotonic() - started) * 1000),
             type(exc).__name__,
+            failure_origin(exc),
         )
     finally:
         if claimed:
