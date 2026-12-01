@@ -64,7 +64,7 @@ def test_pay_later_request_waits_for_the_bd(client, person, fields, transfer):
     assert response.status_code == 200
     body = response.json()
     assert body["awaiting_bd"] is True
-    assert body["amount"] == 500 + 295
+    assert body["amount"] == 590 + 348  # fee + 18% GST, Pay later: no discount
     assert _written(fields) == {
         "GeoCheck": "Awaiting BD",
         "GeoCheck_PayMode": "Pay later",
@@ -179,7 +179,7 @@ def test_authorizing_pay_later_runs_the_transfer(client, person, fields, transfe
     )
 
     assert response.status_code == 200
-    assert json.loads(transfer.calls.last.request.read())["amount"] == 500 + 295
+    assert json.loads(transfer.calls.last.request.read())["amount"] == 590 + 348
     claim, done = _written(fields, 0), _written(fields, 1)
     assert (claim["GeoCheck"], claim["GeoCheck_Payment"]) == ("Opted", "Processing")
     assert done["GeoCheck_Payment"] == "Paid"

@@ -320,13 +320,13 @@ def build_page2_context(snapshot: CAMSnapshot) -> dict:
     elif must_fix:
         intro_line = (
             f"We found {total} issue(s) in your DPR. Fix the "
-            f"{len(must_fix)} “must fix” item(s) before your BD "
+            f"{len(must_fix)} “must fix” item(s) before your BA "
             f"submits to the bank."
         )
     else:
         intro_line = (
             f"We found {total} issue(s) in your DPR. None are must-fix, "
-            f"but review them before your BD submits to the bank."
+            f"but review them before your BA submits to the bank."
         )
 
     return {

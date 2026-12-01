@@ -65,6 +65,8 @@ const SERVICE: Record<string, { label: string; tone: Tone }> = {
   APPROVED: { label: "Approved", tone: "success" },
   REJECTED: { label: "Rejected: upload again", tone: "warning" },
   REPORT_READY: { label: "Report ready", tone: "success" },
+  // The vendor value stays "Awaiting BD" (stored on existing records); shown as BA.
+  AWAITING_BD: { label: "Awaiting BA", tone: "warning" },
 };
 
 export function readServiceStatus(raw: string | null): { label: string; tone: Tone } {

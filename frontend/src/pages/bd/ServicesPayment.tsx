@@ -11,6 +11,8 @@ import { Dropzone } from "@/components/ui/Dropzone";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { Consent, ModeCard } from "@/components/PaymentChoice";
+import { FeeTag, ModeAmount, PriceBreakdown, type PriceLine } from "@/components/PriceBreakdown";
+import { FollowUpServices } from "@/components/SubServicesPanel";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
@@ -20,6 +22,7 @@ import { cn } from "@/lib/cn";
 import { readPaymentMode, readPaymentStatus, readServiceStatus } from "@/lib/customerStatus";
 import { inr, inrShort } from "@/lib/format";
 import { serviceIcon } from "@/lib/serviceIcons";
+import { gstText, paidMode, sumPrices } from "@/lib/pricing";
 
 /**
  * Step 2 of adding a customer: choose services, pay, upload documents.
@@ -50,7 +53,7 @@ export function ServicesPayment({ bdId, personId, step, view = "all", startAddin
   const locked = personId === null;
   const [adding, setAdding] = useState(startAdding);
   // Opted services, plus the customer's own requests waiting for this BD.
-  // Report follow-ups (DPR Reanalysis, DPR Correction) live under their report instead.
+  // Report follow-ups (DPR Reanalysis, DPR Correction) have their own panel below.
   const own = mainServices(state.data?.services ?? []);
   const opted = own.filter((s) => s.opted || s.requested);
   const optedCodes = opted.map((s) => s.code);
@@ -91,6 +94,7 @@ export function ServicesPayment({ bdId, personId, step, view = "all", startAddin
         </Notice>
       )}
       <ServiceRows bdId={bdId} personId={personId} services={opted} onGoToUploads={onGoToUploads} />
+      <FollowUpServices scope={{ viewer: "bd", bdId, personId: personId! }} services={state.data.services} />
       {adding && canAdd && (
         <div className="mt-8 border-t pt-6">
           <div className="flex items-center justify-between gap-3">
@@ -107,13 +111,15 @@ export function ServicesPayment({ bdId, personId, step, view = "all", startAddin
   // Services are added on the services step only, not from Uploads.
   const showAdd = !locked && !uploads && opted.length > 0 && canAdd && !adding;
   const addButton = showAdd && (
-    <Button variant="outline-primary" className="h-11 rounded-xl" onClick={() => setAdding(true)}>
-      <Icon name="plus" /> Add services
+    <Button className="cta-pop h-11 rounded-xl" onClick={() => setAdding(true)}>
+      <Icon name="plus" className="h-5 w-5" /> Add services
     </Button>
   );
 
   return (
     <SectionCard
+      tone="emphasis"
+      bodyClassName="bg-muted/30"
       className={cn(locked && "opacity-60")}
       step={step}
       title={uploads ? "Documents & Uploads" : opted.length === 0 ? "Select Services" : "Services, payment & documents"}
@@ -125,11 +131,13 @@ export function ServicesPayment({ bdId, personId, step, view = "all", startAddin
       aside={
         uploads && paid.length > 0 ? (
           <StatusPill tone="success" icon="folder">{paid.length} Selected {paid.length === 1 ? "Service" : "Services"}</StatusPill>
-        ) : requests > 0 ? (
-          <StatusPill tone="warning" icon="alertcircle">{requests} Authorization Pending</StatusPill>
+        ) : requests > 0 || addButton ? (
+          <>
+            {requests > 0 && <StatusPill tone="warning" icon="alertcircle">{requests} Authorization Pending</StatusPill>}
+            {addButton}
+          </>
         ) : undefined
       }
-      footer={addButton || undefined}
     >
       {body}
     </SectionCard>
@@ -157,10 +165,20 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
   const [details, setDetails] = useState<ServiceDetails>({});
 
   const available = mainServices(catalog.services).filter((s) => !opted.includes(s.code));
-  const joiningFee = firstPayment ? catalog.joining_fee : 0;
   const chosen = available.filter((s) => selected.includes(s.code));
   const inHouse = chosen.filter((s) => !s.external);
-  const total = inHouse.length ? inHouse.reduce((sum, s) => sum + s.fee, 0) + joiningFee : 0;
+  // Each line priced by the middleware for a mode; the payment is their sum.
+  const linesFor = (m: PaymentMode): PriceLine[] => [
+    ...inHouse.map((s) => ({ key: s.code, label: s.name, price: s.prices[m] })),
+    ...(firstPayment
+      ? [{ key: "joining", label: "Joining fee", note: "One-time, first payment only", price: catalog.joining_fee_prices[m] }]
+      : []),
+  ];
+  const totalFor = (m: PaymentMode) => sumPrices(linesFor(m).map((l) => l.price)).total;
+  const nowTotal = inHouse.length ? totalFor("pay_now") : 0;
+  const laterTotal = inHouse.length ? totalFor("pay_later") : 0;
+  const saving = laterTotal - nowTotal;
+  const total = mode === "pay_now" ? nowTotal : laterTotal;
   const unknown = isOutcomeUnknown(pay.error);
   const busy = pay.isPending || unknown;
   const detailsDone = detailsComplete(inHouse, details);
@@ -213,7 +231,7 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
                     </p>
                   )}
                 </div>
-                <span className="shrink-0 text-base font-extrabold tabular-nums">{inrShort(s.fee)}</span>
+                <FeeTag prices={s.prices} pricing={catalog.pricing} className="shrink-0" />
               </label>
               {on && !s.external && s.details.length > 0 && (
                 <div className="mx-4 border-t border-primary/20 pb-4 pt-4">
@@ -233,22 +251,20 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
           </div>
           {inHouse.length === 0 ? (
             <p className="pt-4 text-sm text-muted-foreground">
-              Select a service to see the total.{!firstPayment && " The joining fee has already been paid."}
+              Select a service to see the total. Fees are shown before {gstText(catalog.pricing)}.
+              {!firstPayment && " The joining fee has already been paid."}
             </p>
           ) : (
-            <>
-              <div className="space-y-2.5 pt-4">
-                {inHouse.map((s) => <Line key={s.code} label={s.name} amount={inr(s.fee)} />)}
-                {firstPayment && <Line label="One-time joining fee" amount={inr(joiningFee)} />}
-                {chosen.filter((s) => s.external).map((s) => (
-                  <Line key={s.code} label={`${s.name} (paid on partner portal)`} amount={inr(s.fee)} struck />
-                ))}
-              </div>
-              <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-accent px-4 py-3">
-                <span className="text-sm font-semibold">Total amount</span>
-                <span className="text-xl font-extrabold tabular-nums text-accent-foreground">{inr(total)}</span>
-              </div>
-            </>
+            <PriceBreakdown
+              className="pt-4"
+              lines={linesFor(mode ?? "pay_later")}
+              pricing={catalog.pricing}
+              mode={mode}
+              saving={saving}
+              extra={chosen.filter((s) => s.external).map((s) => (
+                <Line key={s.code} label={`${s.name} (paid on partner portal)`} amount={inr(s.fee)} struck />
+              ))}
+            />
           )}
         </div>
 
@@ -257,9 +273,12 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
             <p className="font-bold">How will the customer pay?</p>
             <div className="mt-3 space-y-3">
               <ModeCard active={mode === "pay_now"} disabled={busy} onClick={() => setMode("pay_now")} icon="qr"
-                title="Pay now" text="Customer scans a UPI QR and pays the full amount." />
+                title="Pay now"
+                text={saving > 0 ? "Customer pays by UPI QR today, at the discounted price." : "Customer scans a UPI QR and pays."}
+                aside={<ModeAmount amount={nowTotal} saving={saving} />} />
               <ModeCard active={mode === "pay_later"} disabled={busy} onClick={() => setMode("pay_later")} icon="wallet"
-                title="Pay later" text="LAS pays from the pool now; the customer repays later." />
+                title="Pay later" text="LAS pays from the pool now; the customer repays the full amount later."
+                aside={<ModeAmount amount={laterTotal} />} />
             </div>
 
             {!detailsDone && (
@@ -338,6 +357,7 @@ function RequestRow({ bdId, personId, service }: RowProps) {
   const decline = useDecline(bdId, personId);
   const [guarantee, setGuarantee] = useState(false);
   const later = readPaymentMode(service.payment_mode) === "Pay later";
+  const price = service.prices[paidMode(service.payment_mode)];
   const busy = authorize.isPending || decline.isPending || isOutcomeUnknown(authorize.error);
 
   const approve = () =>
@@ -347,7 +367,7 @@ function RequestRow({ bdId, personId, service }: RowProps) {
     );
 
   return (
-    <li className="rounded-2xl border border-warning-foreground/25 bg-warning/40 p-5 shadow-card">
+    <li className="rounded-2xl border border-l-4 border-warning-foreground/25 border-l-warning-foreground bg-card p-5 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <ServiceIconTile code={service.code} tone="warning" />
@@ -360,15 +380,18 @@ function RequestRow({ bdId, personId, service }: RowProps) {
           </div>
         </div>
         <div className="text-right">
-          <p className="text-xs text-muted-foreground">Service fee</p>
-          <p className="text-xl font-extrabold tabular-nums">{inrShort(service.fee)}</p>
+          <p className="text-xs text-muted-foreground">{later ? "Pay later" : "Pay now"} · incl. GST</p>
+          <p className="text-xl font-extrabold tabular-nums">{inrShort(price.total)}</p>
+          <p className="text-[11px] text-muted-foreground tabular-nums">
+            {inrShort(price.fee)}{price.discount > 0 && ` − ${inrShort(price.discount)} discount`} + GST {inrShort(price.gst)}
+          </p>
         </div>
       </div>
       <div className="mt-4 border-t border-warning-foreground/15 pt-4">
         {later ? (
           <div className="rounded-xl border border-warning-foreground/15 bg-card px-4 py-3">
             <Consent checked={guarantee} disabled={busy} onChange={setGuarantee}>
-              I know the customer, and I stand as guarantor for their service fee.
+              I know the customer, and I stand as guarantor for their service fee of {inr(price.total)}.
             </Consent>
           </div>
         ) : (
@@ -415,7 +438,7 @@ function OptedRow({ bdId, personId, service, onGoToUploads }: RowProps) {
   const mode = readPaymentMode(service.payment_mode);
 
   return (
-    <li className="rounded-2xl border border-primary/20 bg-accent/50 p-5">
+    <li className="rounded-2xl border border-l-4 border-l-primary bg-card p-5 shadow-card">
       <div className="flex min-w-0 items-start gap-3">
         <ServiceIconTile code={service.code} />
         <div className="min-w-0">

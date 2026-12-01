@@ -51,8 +51,12 @@ def test_the_registered_email_carries_the_qr_inline(settings):
     )
     assert [name for name, _ in mail.inline_images] == ["upiqr"]
     assert 'src="cid:upiqr"' in mail.html
-    assert "Pay Rs 1,295 to" in mail.html  # services 1,000 + joining fee 295
-    assert "am=1295.00" in mail.text and "UPI link:" in mail.text
+    # Pay now: DPR Analysis 1,000 - 10% + 18% GST = 1,062; joining fee
+    # 295 + 18% GST = 348 (not discounted).
+    assert "Pay Rs 1,410 to" in mail.html
+    assert "Pay later total: Rs 1,528" in mail.text
+    assert "DPR Analysis: Rs 1,000 + GST Rs 180 = Rs 1,180" in mail.text
+    assert "am=1410.00" in mail.text and "UPI link:" in mail.text
     message = Mailer(settings)._build(dataclasses.replace(mail, to="bd@example.com"))
     images = [p for p in message.walk() if p.get_content_type() == "image/png"]
     assert [p["Content-ID"] for p in images] == ["<upiqr>"]
@@ -102,4 +106,4 @@ def test_without_a_upi_id_there_is_no_qr():
         problems=[],
     )
     assert mail.inline_images == () and "cid:upiqr" not in mail.html
-    assert "once the customer has paid Rs 1,295, reply PAY NOW" in mail.text
+    assert "once the customer has paid Rs 1,410, reply PAY NOW" in mail.text

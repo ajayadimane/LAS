@@ -57,6 +57,9 @@ from app.schemas.enrolment import (
     PaymentMode,
     PaymentRequest,
     PaymentResponse,
+    PriceInfo,
+    Prices,
+    Pricing,
     ServiceDetails,
     ServiceDetailValue,
     ServiceRequest,
@@ -71,6 +74,7 @@ from app.services.documents import (
     encode_file,
     file_info,
 )
+from app.services.pricing import Quote, joining_price, quote, service_price
 from app.services.service_fields import (
     DOC_STATUS_FIELD,
     NOT_SET,
@@ -149,12 +153,32 @@ class EnrolmentService:
 
     # -- catalogue ---------------------------------------------------------
 
+    def prices(self, service: ServiceConfig) -> Prices:
+        return Prices(
+            pay_now=PriceInfo.of(service_price(service, "pay_now", self._settings)),
+            pay_later=PriceInfo.of(service_price(service, "pay_later", self._settings)),
+        )
+
     def catalog(self) -> Catalog:
+        st = self._settings
         return Catalog(
-            joining_fee=self._settings.joining_fee,
+            joining_fee=st.joining_fee,
+            joining_fee_prices=Prices(
+                pay_now=PriceInfo.of(joining_price("pay_now", st)),
+                pay_later=PriceInfo.of(joining_price("pay_later", st)),
+            ),
+            pricing=Pricing(
+                gst_percent=st.gst_percent,
+                gst_label=st.gst_label,
+                pay_now_discount_percent=st.pay_now_discount_percent,
+                pay_now_discount_on_joining_fee=st.pay_now_discount_on_joining_fee,
+            ),
             services=[
-                CatalogService(**s.model_dump(include=set(CatalogService.model_fields)))
-                for s in self._settings.services
+                CatalogService(
+                    **s.model_dump(include=set(CatalogService.model_fields)),
+                    prices=self.prices(s),
+                )
+                for s in st.services
             ],
         )
 
@@ -197,6 +221,7 @@ class EnrolmentService:
             code=s.code,
             name=s.name,
             fee=s.fee,
+            prices=self.prices(s),
             opted=opted,
             requested=is_requested(status, self._settings),
             status=status,
@@ -381,7 +406,7 @@ class EnrolmentService:
         services = [self._service(c) for c in codes]  # UnknownServiceError
         if req.mode == "pay_later" and not (req.bd_consent and req.customer_consent):
             raise PaymentRequestError(
-                "Pay later needs the consent of both the BD and the customer."
+                "Pay later needs the consent of both the BA and the customer."
             )
 
         details = self._check_details(services, req.details)
@@ -415,7 +440,7 @@ class EnrolmentService:
         requested = [n for n, v in statuses.items() if is_requested(v, self._settings)]
         if requested:
             raise PaymentNotAllowedError(
-                f"Waiting for the BD to authorize: {', '.join(requested)}."
+                f"Waiting for the BA to authorize: {', '.join(requested)}."
             )
         # A repeatable follow-up whose last round is done can be ordered again.
         taken = [
@@ -447,7 +472,7 @@ class EnrolmentService:
             )
             if owed == "DUE":
                 raise PaymentNotAllowedError(
-                    f"The customer has not paid for the last {x.name} yet. The BD "
+                    f"The customer has not paid for the last {x.name} yet. The BA "
                     "confirms that payment first."
                 )
 
@@ -466,9 +491,8 @@ class EnrolmentService:
         """
         s = self._settings
         codes = [x.code for x in services]
-        first = self._first_payment(values)
-        joining_fee = s.joining_fee if first else 0
-        amount = sum(x.fee for x in services) + joining_fee
+        priced = quote(services, mode, s, first_payment=self._first_payment(values))
+        amount = priced.amount
         fields = [ServiceFields.of(x) for x in services]
         mode_value = (
             s.payment_mode_pay_now if mode == "pay_now" else s.payment_mode_pay_later
@@ -493,7 +517,8 @@ class EnrolmentService:
                 mode=mode,
                 services=codes,
                 amount=amount,
-                joining_fee=joining_fee,
+                joining_fee=priced.joining.total,
+                breakdown=PriceInfo.of(priced.total),
                 **extra,
             )
 
@@ -555,9 +580,7 @@ class EnrolmentService:
         )
         # The customer now owes this (the BD is guarantor): it locks the
         # report until the BD confirms the customer paid.
-        await self._record_dues(
-            person_id, services, claimed, joining_fee, transfer.transaction_id
-        )
+        await self._record_dues(person_id, priced, claimed, transfer.transaction_id)
         # Step 4.
         done: dict[str, str] = {}
         for f in fields:
@@ -585,9 +608,8 @@ class EnrolmentService:
     async def _record_dues(
         self,
         person_id: str,
-        services: list[ServiceConfig],
+        priced: Quote,
         values: Mapping[str, str],
-        joining_fee: int,
         transfer_txn: str | None,
     ) -> None:
         if self._dues_engine is None:
@@ -598,9 +620,11 @@ class EnrolmentService:
         from app.services.dues import record_dues
 
         # `values` are as claimed, so a repeatable service's due is its new round.
-        amounts = {due_code(x, values): x.fee for x in services}
-        if services and joining_fee:
-            amounts[due_code(services[0], values)] += joining_fee
+        # Pay later: each service's full price with GST; the joining fee is
+        # owed with the first service.
+        amounts = {due_code(x, values): p.total for x, p in priced.services}
+        if priced.services and priced.joining.total:
+            amounts[due_code(priced.services[0][0], values)] += priced.joining.total
         try:
             await asyncio.to_thread(
                 record_dues, self._dues_engine, person_id, amounts, transfer_txn
@@ -667,8 +691,8 @@ class EnrolmentService:
         self._check_free(values, services)
         await self._check_rounds_paid(person_id, values, services)
         values = await self._save_details(person_id, values, details, ctx)
-        first = self._first_payment(values)
-        amount = sum(x.fee for x in services) + (s.joining_fee if first else 0)
+        priced = quote(services, req.mode, s, first_payment=self._first_payment(values))
+        amount = priced.amount
 
         if req.mode == "pay_now" and not s.customer_pay_now_needs_confirmation:
             payment = await self._settle(person_id, values, services, "pay_now", ctx)
@@ -677,6 +701,7 @@ class EnrolmentService:
                 mode=req.mode,
                 services=codes,
                 amount=payment.amount,
+                breakdown=payment.breakdown,
                 awaiting_bd=False,
                 payment=payment,
             )
@@ -703,6 +728,7 @@ class EnrolmentService:
             mode=req.mode,
             services=codes,
             amount=amount,
+            breakdown=PriceInfo.of(priced.total),
             awaiting_bd=True,
         )
 

@@ -219,6 +219,13 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   `400 CUSTOM_FIELD_ID_NOT_EXISTS` (nothing written). So customers registered
   before 2026-10-28, and everyone when a future service is added, cannot use
   new fields until the vendor backfills or upserts them -- raise with vendor.
+- **Pricing** (user, 2026-11-30, `app/services/pricing.py`): config fees are before tax.
+  Per line (each service, the joining fee): Pay now takes `PAY_NOW_DISCOUNT_PERCENT` (10) off
+  the fee, then `GST_PERCENT` (18) is added; Pay later = fee + GST. Rounded half up to whole
+  rupees per line; a payment is the sum of lines, and that total is what the pool transfer
+  moves, the dues record and the emails quote. The joining fee is discounted only if
+  `PAY_NOW_DISCOUNT_ON_JOINING_FEE`. The API sends ready-made `prices` (catalog, customer
+  services); the UI never computes tax itself. Payments made before 2026-11-30 were fee only.
 - **Service details** (user, 2026-11-05): choosing DPR Analysis asks for the
   bank name and project name, stored per customer in custom fields
   `BankName` (searchable, SK6) and `Project_Name`, written one each with

@@ -122,7 +122,7 @@ def get_token_role(
         raise AppError(
             403,
             "NOT_A_DASHBOARD_USER",
-            "This account is not set up as a BD or a customer. Please contact support.",
+            "This account is not set up as a BA or a customer. Please contact support.",
         )
     return role
 
@@ -150,7 +150,7 @@ def require_customer(
         raise AppError(
             403,
             "CUSTOMER_ONLY",
-            "This is only available to customers. You are signed in as a BD.",
+            "This is only available to customers. You are signed in as a BA.",
         )
     return user_id
 

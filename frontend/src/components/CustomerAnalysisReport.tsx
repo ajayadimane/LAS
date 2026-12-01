@@ -15,7 +15,6 @@ import { UpiQr, upiLink } from "@/components/ui/UpiQr";
 import { UPI_ID } from "@/data/catalog";
 import { Icon } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { SubServicesPanel } from "@/components/SubServicesPanel";
 
 /**
  * The customer-facing mirror of AnalysisReportCard (BD's customer preview):
@@ -83,7 +82,7 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
                 <UpiQr text={upiLink(UPI_ID, owed, `LAS ${service.name} report`)} size={140} />
                 <div className="text-xs text-muted-foreground">
                   <p>Scan with any UPI app. Pay to {UPI_ID}.</p>
-                  <p className="mt-1">Once your BD confirms they have received it, the report opens here automatically.</p>
+                  <p className="mt-1">Once your BA confirms they have received it, the report opens here automatically.</p>
                 </div>
               </div>
             )}
@@ -91,7 +90,6 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
         }
       />
 
-      <SubServicesPanel scope={{ viewer: "customer" }} parent={service} />
     </div>
   );
 }

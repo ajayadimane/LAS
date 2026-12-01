@@ -18,7 +18,6 @@ import { UpiQr, upiLink } from "@/components/ui/UpiQr";
 import { UPI_ID } from "@/data/catalog";
 import { Icon } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { SubServicesPanel } from "@/components/SubServicesPanel";
 
 /**
  * One opted service's DPR analysis report (BD's customer preview, Payment
@@ -100,7 +99,6 @@ export function AnalysisReportCard({ bdId, personId, service }: { bdId: string; 
         }
       />
 
-      <SubServicesPanel scope={{ viewer: "bd", bdId, personId }} parent={service} />
     </div>
   );
 }

@@ -5,8 +5,10 @@ import { cn } from "@/lib/cn";
 /** Pay now / Pay later choice and consent checkboxes, shared by service
  * payment (pages/bd/ServicesPayment) and the report's follow-up orders. */
 
-export function ModeCard({ active, disabled, onClick, title, text, icon }: {
+export function ModeCard({ active, disabled, onClick, title, text, icon, aside }: {
   active: boolean; disabled: boolean; onClick: () => void; title: string; text: string; icon: IconName;
+  /** Right-hand side, e.g. the amount for this mode (PriceBreakdown's ModeAmount). */
+  aside?: ReactNode;
 }) {
   return (
     <button type="button" disabled={disabled} onClick={onClick} aria-pressed={active}
@@ -20,10 +22,11 @@ export function ModeCard({ active, disabled, onClick, title, text, icon }: {
         active ? "bg-primary text-primary-foreground" : "border bg-card text-foreground")}>
         <Icon name={icon} />
       </span>
-      <span className="min-w-0">
+      <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold">{title}</span>
         <span className="mt-0.5 block text-xs text-muted-foreground">{text}</span>
       </span>
+      {aside && <span className="shrink-0">{aside}</span>}
     </button>
   );
 }

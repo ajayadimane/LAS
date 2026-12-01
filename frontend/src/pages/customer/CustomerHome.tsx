@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { downloadMyDocument, useMyProfile, useMyServices, useRequestServices, useUploadMyDocument } from "@/api/customer";
-import { mainServices, useCatalog, type CatalogService, type CustomerService, type PaymentMode, type ServiceDetails } from "@/api/services";
+import { mainServices, useCatalog, type CatalogService, type CustomerService, type PaymentMode, type Pricing, type ServiceDetails } from "@/api/services";
+import { FeeTag, PriceBreakdown, SavingsHint, type PriceLine } from "@/components/PriceBreakdown";
+import { FollowUpServices } from "@/components/SubServicesPanel";
 import { DetailsSummary, ServiceDetailsFields, detailsComplete, detailsPayload } from "@/components/ServiceDetailsFields";
 import { useWalletBalance } from "@/api/wallet";
 import { useSession } from "@/auth/AuthContext";
@@ -21,6 +23,7 @@ import { address, fullName, phone } from "@/lib/customer";
 import { readPaymentMode } from "@/lib/customerStatus";
 import { inr, inrShort } from "@/lib/format";
 import { serviceIcon } from "@/lib/serviceIcons";
+import { gstText, paidMode, sumPrices } from "@/lib/pricing";
 import { paths } from "@/routes";
 
 /**
@@ -44,8 +47,8 @@ const isRejected = (s: CustomerService) => statusKey(s.status) === "REJECTED";
 function serviceStatus(s: CustomerService): { label: string; tone: Tone } {
   if (s.requested) {
     return isPayLater(s)
-      ? { label: "Waiting for BD guarantee", tone: "warning" }
-      : { label: "Waiting for BD to confirm payment", tone: "warning" };
+      ? { label: "Waiting for BA guarantee", tone: "warning" }
+      : { label: "Waiting for BA to confirm payment", tone: "warning" };
   }
   switch (statusKey(s.status)) {
     case "OPTED": return { label: "Upload documents", tone: "neutral" };
@@ -134,7 +137,7 @@ export default function CustomerHome() {
           {catalog.isPending && <p className="text-sm text-muted-foreground">Loading services…</p>}
           {catalog.isError && <p className="text-sm text-destructive">{catalog.error.message}</p>}
           {catalog.data && mainServices(catalog.data.services).map((c) => (
-            <ServiceCard key={c.code} service={c} state={mine.find((m) => m.code === c.code)}
+            <ServiceCard key={c.code} service={c} pricing={catalog.data.pricing} state={mine.find((m) => m.code === c.code)}
               disabled={!state.data || state.data.payment_in_progress}
               onChoose={() => { setPreselect(c); setDialog("new"); }} />
           ))}
@@ -186,6 +189,8 @@ export default function CustomerHome() {
           )}
         </section>
 
+        {state.data && <FollowUpServices scope={{ viewer: "customer" }} services={state.data.services} />}
+
         <div className="fixed bottom-6 right-6 z-20">
           <ComingSoon>
             <Button variant="outline" disabled className="h-11 rounded-full px-5 shadow-card disabled:opacity-80">
@@ -230,8 +235,9 @@ export default function CustomerHome() {
 }
 
 /** One catalogue service in the "Our Services" grid; opted ones show their status. */
-function ServiceCard({ service: c, state, disabled, onChoose }: {
+function ServiceCard({ service: c, pricing, state, disabled, onChoose }: {
   service: CatalogService;
+  pricing: Pricing;
   state: CustomerService | undefined;
   disabled: boolean;
   onChoose: () => void;
@@ -263,7 +269,7 @@ function ServiceCard({ service: c, state, disabled, onChoose }: {
             {taken ? "Included in workflow" : c.external ? "On partner portal" : "One-time payment"}
           </p>
         </div>
-        <span className={cn("text-xl font-extrabold tabular-nums", taken && "text-accent-foreground")}>{inrShort(c.fee)}</span>
+        <FeeTag prices={c.prices} pricing={pricing} className={cn(taken && "text-accent-foreground")} />
       </div>
     </>
   );
@@ -286,7 +292,7 @@ function ServiceRow({ service: s, onViewReport }: { service: CustomerService; on
   const doc = s.document;
   const progress = PROGRESS[statusKey(s.status)] ?? 0;
   const status = serviceStatus(s);
-  // A DPR Reanalysis's revised DPR is uploaded under its report ("What's next?"), for analysis.
+  // A DPR Reanalysis's revised DPR is uploaded in its follow-up panel below "My services", for analysis.
   const canUpload = s.can_upload && !s.parent && (!doc || isRejected(s));
 
   const onFile = (file: File | undefined) => {
@@ -311,7 +317,7 @@ function ServiceRow({ service: s, onViewReport }: { service: CustomerService; on
     <tr>
       <td className="px-5 py-5 align-top">
         <p className="font-bold">{s.name}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{inrShort(s.fee)}, {payLabel(s)}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{inrShort(s.prices[paidMode(s.payment_mode)].total)} incl. GST, {payLabel(s)}</p>
         <DetailsSummary details={s.details} />
       </td>
       <td className="space-y-1.5 px-5 py-5">
@@ -325,7 +331,7 @@ function ServiceRow({ service: s, onViewReport }: { service: CustomerService; on
           </div>
         ) : (
           <span className="text-muted-foreground">
-            {s.requested ? (isPayLater(s) ? "Locked until BD guarantee" : "Locked until payment is confirmed") : "None yet"}
+            {s.requested ? (isPayLater(s) ? "Locked until BA guarantee" : "Locked until payment is confirmed") : "None yet"}
           </span>
         )}
       </td>
@@ -350,7 +356,7 @@ function ServiceRow({ service: s, onViewReport }: { service: CustomerService; on
                 onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
           ) : s.requested ? (
-            <span className="text-xs text-muted-foreground">Waiting for your BD</span>
+            <span className="text-xs text-muted-foreground">Waiting for your BA</span>
           ) : (
             <span className="text-muted-foreground">No action needed</span>
           )}
@@ -387,9 +393,19 @@ function NewServiceDialog({ initial, open, onClose, services, firstPayment, bloc
   const reset = () => { setChosen(null); setMode(null); setConsent(false); setDetails({}); request.reset(); };
   const close = () => { reset(); onClose(); };
   const taken = (code: string) => services.some((s) => s.code === code && (s.opted || s.requested));
-  const joiningFee = firstPayment ? (catalog.data?.joining_fee ?? 0) : 0;
-  const total = chosen ? chosen.fee + joiningFee : 0;
-  const yourBd = bdId ? `Your BD (ID ${bdId})` : "Your BD";
+  const pricing = catalog.data?.pricing;
+  const linesFor = (m: PaymentMode): PriceLine[] => !chosen || !catalog.data ? [] : [
+    { key: chosen.code, label: chosen.name, price: chosen.prices[m] },
+    ...(firstPayment
+      ? [{ key: "joining", label: "Joining fee", note: "One-time, first payment only", price: catalog.data.joining_fee_prices[m] }]
+      : []),
+  ];
+  const totalFor = (m: PaymentMode) => sumPrices(linesFor(m).map((l) => l.price)).total;
+  const nowTotal = totalFor("pay_now");
+  const laterTotal = totalFor("pay_later");
+  const saving = laterTotal - nowTotal;
+  const total = mode === "pay_now" ? nowTotal : laterTotal;
+  const yourBd = bdId ? `Your BA (ID ${bdId})` : "Your BA";
   const detailsDone = !chosen || detailsComplete([chosen], details);
 
   const send = (m: PaymentMode) =>
@@ -405,8 +421,8 @@ function NewServiceDialog({ initial, open, onClose, services, firstPayment, bloc
           toast(
             res.awaiting_bd
               ? m === "pay_later"
-                ? "Request sent to your BD. Upload opens once they stand guarantor."
-                : "Payment sent to your BD to confirm. Upload opens once they do."
+                ? "Request sent to your BA. Upload opens once they stand guarantor."
+                : "Payment sent to your BA to confirm. Upload opens once they do."
               : `Payment received. You can now upload documents for ${chosen!.name}.`,
             "success",
           );
@@ -424,31 +440,28 @@ function NewServiceDialog({ initial, open, onClose, services, firstPayment, bloc
           </button>
           <div className="rounded-xl border p-4">
             <ServiceInfo s={chosen} />
-            {joiningFee > 0 && (
-              <div className="mt-3 flex justify-between border-t pt-3 text-sm">
-                <span className="text-muted-foreground">One-time joining fee</span>
-                <span className="font-semibold tabular-nums">{inr(joiningFee)}</span>
-              </div>
+            {pricing && (
+              <PriceBreakdown className="mt-3 border-t pt-3" lines={linesFor(mode ?? "pay_later")} pricing={pricing}
+                mode={mode} saving={saving} />
             )}
-            <div className="mt-3 flex items-center justify-between border-t pt-3">
-              <span className="font-bold">Total amount</span>
-              <span className="text-xl font-extrabold tabular-nums">{inr(total)}</span>
-            </div>
           </div>
           {chosen.details.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-sm font-semibold">A few details for {chosen.name}</p>
-              <ServiceDetailsFields service={chosen} values={details} onChange={setDetails} disabled={request.isPending} />
-            </div>
+            <ServiceDetailsFields service={chosen} values={details} onChange={setDetails} disabled={request.isPending} />
           )}
           <p className="text-sm font-semibold">How would you like to pay?</p>
           <div className="grid grid-cols-2 gap-3">
-            {([["pay_now", "Pay now", "Pay by UPI QR"], ["pay_later", "Pay later", "Your BD stands guarantor"]] as const).map(([m, title, text]) => (
+            {([["pay_now", "Pay now", "Pay by UPI QR", nowTotal], ["pay_later", "Pay later", "Your BA stands guarantor", laterTotal]] as const).map(([m, title, text, amount]) => (
               <button key={m} onClick={() => { setMode(m); setConsent(false); }} aria-pressed={mode === m}
-                className={cn("rounded-xl border px-4 py-3 text-left transition-colors",
+                className={cn("relative rounded-xl border px-4 py-3 text-left transition-colors",
                   mode === m ? "border-primary bg-accent text-accent-foreground" : "bg-card hover:bg-muted")}>
+                {m === "pay_now" && saving > 0 && (
+                  <span className="absolute -top-2.5 right-3 rounded-full bg-success px-2 py-0.5 text-[10px] font-bold text-success-foreground shadow-sm">
+                    Save {inrShort(saving)}
+                  </span>
+                )}
                 <span className="block text-sm font-bold">{title}</span>
                 <span className="block text-xs text-muted-foreground">{text}</span>
+                <span className="mt-1.5 block text-base font-extrabold tabular-nums">{inr(amount)}</span>
               </button>
             ))}
           </div>
@@ -459,7 +472,7 @@ function NewServiceDialog({ initial, open, onClose, services, firstPayment, bloc
                 <UpiQr text={upiLink(UPI_ID, total, `LAS ${chosen.name}`)} size={180} />
                 <p className="text-xl font-extrabold tabular-nums">{inr(total)}</p>
                 <p className="text-xs text-muted-foreground">Scan with any UPI app. Pay to {UPI_ID}</p>
-                <p className="text-xs text-muted-foreground">Sample QR for now: your BD confirms the payment.</p>
+                <p className="text-xs text-muted-foreground">Sample QR for now: your BA confirms the payment.</p>
               </div>
               <Button className="h-11 w-full rounded-xl" disabled={request.isPending || !detailsDone} onClick={() => send("pay_now")}>
                 <Icon name="check" /> {request.isPending ? "Sending…" : "I have completed the payment"}
@@ -480,7 +493,7 @@ function NewServiceDialog({ initial, open, onClose, services, firstPayment, bloc
                 {yourBd} will be asked to stand guarantor. You can upload documents once they confirm.
               </p>
               <Button className="h-11 w-full rounded-xl" disabled={!consent || request.isPending || !detailsDone} onClick={() => send("pay_later")}>
-                {request.isPending ? "Sending…" : "Send guarantee request to BD"}
+                {request.isPending ? "Sending…" : "Send guarantee request to BA"}
               </Button>
             </div>
           )}
@@ -496,7 +509,9 @@ function NewServiceDialog({ initial, open, onClose, services, firstPayment, bloc
         <>
           <p className="text-sm text-muted-foreground">
             {blocked ? "A payment is being confirmed. You can choose a new service once it is done." : "Select a service to get started."}
+            {pricing && ` Prices include ${gstText(pricing)}.`}
           </p>
+          {pricing && !blocked && <SavingsHint pricing={pricing} />}
           <div className="max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
             {catalog.isPending && <p className="text-sm text-muted-foreground">Loading services…</p>}
             {catalog.isError && <p className="text-sm text-destructive">{catalog.error.message}</p>}
@@ -507,7 +522,7 @@ function NewServiceDialog({ initial, open, onClose, services, firstPayment, bloc
                   {s.external && <p className="mt-1 text-xs text-info-foreground">Documents and payment are handled on the partner portal.</p>}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-2">
-                  <span className="text-sm font-bold tabular-nums">{inrShort(s.fee)}</span>
+                  {catalog.data && <FeeTag prices={s.prices} pricing={catalog.data.pricing} compact />}
                   {taken(s.code) ? (
                     <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                       <Icon name="check" className="h-3.5 w-3.5" /> Already opted

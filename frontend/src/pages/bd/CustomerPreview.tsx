@@ -114,10 +114,10 @@ export default function CustomerPreview() {
       {/* Every step of an existing customer can be opened; empty ones say what is missing. */}
       <Stepper className="mt-6" steps={STEPS} current={step} completed={completed} reachable={STEPS.length} onSelect={go} />
 
-      {step !== 4 && waiting.length > 0 && (
+      {step !== 2 && waiting.length > 0 && (
         <Notice tone="warning" className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <span>The customer asked for {waiting.map((o) => o.name).join(" and ")}: authorize or decline it under Analysis.</span>
-          <Button size="sm" variant="outline" className="rounded-lg" onClick={() => go(4)}>
+          <span>The customer asked for {waiting.map((o) => o.name).join(" and ")}: authorize or decline it under Services &amp; Payments.</span>
+          <Button size="sm" variant="outline" className="rounded-lg" onClick={() => go(2)}>
             Review <Icon name="right" className="h-3.5 w-3.5" />
           </Button>
         </Notice>
@@ -149,7 +149,7 @@ export default function CustomerPreview() {
             <ServicesPayment bdId={session.userId} personId={customer.person_id} step={2} startAdding={params.get("edit") === "1"}
               onGoToUploads={() => go(3)} />
           </div>
-          <SectionCard className="mt-6" icon="receipt" title="Payment Overview"
+          <SectionCard className="mt-6" tone="emphasis" icon="receipt" title="Payment Overview"
             subtitle="View payment status, transaction details and service-wise payment history.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <KpiCard label="Payment Status" tone={pay.bucket === "paid" ? "success" : pay.bucket === "pending" ? "warning" : "plain"} icon="checkcircle" value={<span className="text-2xl">{pay.label}</span>}

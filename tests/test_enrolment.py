@@ -201,6 +201,22 @@ def test_state_is_per_service(client, person):
         "code": "GEO_CHECK",
         "name": "Geo Check",
         "fee": 500,
+        "prices": {
+            "pay_now": {
+                "fee": 500,
+                "discount": 50,
+                "taxable": 450,
+                "gst": 81,
+                "total": 531,
+            },
+            "pay_later": {
+                "fee": 500,
+                "discount": 0,
+                "taxable": 500,
+                "gst": 90,
+                "total": 590,
+            },
+        },
         "opted": True,
         "requested": False,
         "status": "Docs uploaded",
@@ -262,7 +278,9 @@ def test_pay_now_records_each_service_and_the_summary(client, person, fields, tr
     ]
     assert not transfer.called  # the customer paid by QR, outside the vendor
     body = response.json()
-    assert (body["amount"], body["joining_fee"]) == (500 + 1000 + 295, 295)
+    # Pay now: 10% off each service, then 18% GST; the joining fee is not
+    # discounted: 531 + 1062 + 348.
+    assert (body["amount"], body["joining_fee"]) == (531 + 1062 + 348, 348)
     assert body["payment_status"] == "Paid"
     assert body["transfer"] is None
 
@@ -315,7 +333,7 @@ def test_pay_later_claims_then_transfers_then_marks_paid(
             "creditTo": "IntegraMain",
             "creditToTagId": "tag1",
             "creditToGroupId": "group1",
-            "amount": 1000 + 500 + 295,
+            "amount": 1180 + 590 + 348,  # each line + 18% GST
             "customFields": {},
             "location": {"latitude": 12.9716, "longitude": 77.5946},
         }
@@ -479,7 +497,7 @@ def test_a_paid_customer_can_add_a_service_without_the_joining_fee(
 
     assert response.status_code == 200
     body = response.json()
-    assert (body["amount"], body["joining_fee"]) == (1000, 0)
+    assert (body["amount"], body["joining_fee"]) == (1062, 0)  # 900 + GST
     assert _written(fields) == {
         "DPR_Analysis": "Opted",
         "DPR_Analysis_Payment": "Paid",
@@ -502,7 +520,7 @@ def test_an_added_service_paid_later_transfers_only_its_fee(
     response = client.post(f"{BASE}/payment", json=payload, headers=AUTH)
 
     assert response.status_code == 200
-    assert _bodies(transfer)[0]["amount"] == 500
+    assert _bodies(transfer)[0]["amount"] == 590
 
 
 def test_a_service_already_opted_cannot_be_paid_again(client, person, fields, transfer):

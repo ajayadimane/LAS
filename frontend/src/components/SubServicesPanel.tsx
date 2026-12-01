@@ -16,6 +16,7 @@ import {
 } from "@/api/services";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { Consent, ModeCard } from "@/components/PaymentChoice";
+import { FeeTag, ModeAmount, PriceBreakdown } from "@/components/PriceBreakdown";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Dropzone } from "@/components/ui/Dropzone";
@@ -26,20 +27,28 @@ import { UpiQr, upiLink } from "@/components/ui/UpiQr";
 import { UPI_ID } from "@/data/catalog";
 import { cn } from "@/lib/cn";
 import { inrShort as inr } from "@/lib/format";
+import { paidMode } from "@/lib/pricing";
 
 /**
- * "What's next?" under a ready report: its follow-ups -- DPR Reanalysis (upload
+ * Report follow-ups, on the Services & Payments page (user, 2026-12-01): for
+ * a ready report, its follow-ups -- DPR Reanalysis (upload
  * the revised DPR; it gets its own report card) and DPR Correction (the LAS team
  * delivers the corrected DPR). They are services in iWallet like any other
  * (status, payment, mode, document, round), so this uses the same calls as
  * service payment; each order is a round and can be repeated once done.
- * Shown by AnalysisReportCard (BD) and CustomerAnalysisReport (customer).
+ * Shown via FollowUpServices by ServicesPayment (BD) and CustomerHome (customer).
  */
 
 export type Scope = { viewer: "bd"; bdId: string; personId: string } | { viewer: "customer" };
 
 const KIND_ICON: Record<"reanalysis" | "correction", IconName> = { reanalysis: "history", correction: "pencil" };
 const is = (value: string | null, expected: string) => (value ?? "").trim().toLowerCase() === expected.toLowerCase();
+
+/** One panel per service that has follow-ups (DPR Analysis); each shows only once its report is ready. */
+export function FollowUpServices({ scope, services }: { scope: Scope; services: CustomerService[] }) {
+  const parents = services.filter((p) => !p.parent && services.some((s) => s.parent === p.code));
+  return <>{parents.map((p) => <SubServicesPanel key={p.code} scope={scope} parent={p} />)}</>;
+}
 
 export function SubServicesPanel({ scope, parent }: { scope: Scope; parent: CustomerService }) {
   return scope.viewer === "bd" ? <BdPanel scope={scope} parent={parent} /> : <CustomerPanel scope={scope} parent={parent} />;
@@ -75,19 +84,21 @@ function Panel({ scope, parent, services, owed, error, retry }: {
   if (!is(parent.status, "Report ready") || followUps.length === 0) return null;
 
   return (
-    <section className="mt-6" aria-labelledby="whats-next">
-      <div className="flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+    <section className="mt-6 overflow-hidden rounded-2xl border border-primary/25 bg-card shadow-card" aria-labelledby={`whats-next-${parent.code}`}>
+      <div className="flex items-center gap-2.5 border-b-2 border-primary/20 bg-gradient-to-r from-accent to-accent/30 px-4 py-3.5 sm:px-5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-primary/15 bg-card text-accent-foreground">
           <Icon name="sparkle" className="h-4 w-4" />
         </span>
         <div>
-          <h3 id="whats-next" className="font-bold">What's next?</h3>
+          <h3 id={`whats-next-${parent.code}`} className="font-bold">What's next after {parent.name}?</h3>
           <p className="text-xs text-muted-foreground">
-            {scope.viewer === "bd" ? "Follow-ups the customer can take on this report." : "Follow-ups you can take on this report."}
+            {scope.viewer === "bd"
+              ? `The ${parent.name} report is ready. Follow-ups the customer can take on it.`
+              : `Your ${parent.name} report is ready. Follow-ups you can take on it.`}
           </p>
         </div>
       </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 bg-muted/30 p-4 sm:p-5 md:grid-cols-2">
         {followUps.map((s) => <FollowUpCard key={s.code} scope={scope} service={s} owed={owed?.includes(dueCode(s)) ?? false} />)}
       </div>
     </section>
@@ -115,7 +126,7 @@ function FollowUpCard({ scope, service, owed }: { scope: Scope; service: Custome
   const bd = scope.viewer === "bd";
 
   return (
-    <div className={cn("flex flex-col rounded-2xl border p-4", canOrder ? "bg-card" : "border-primary/30 bg-accent/30")}>
+    <div className={cn("flex flex-col rounded-2xl border border-l-4 bg-card p-4 shadow-card", canOrder ? "border-l-primary/50" : "border-l-primary")}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-card text-accent-foreground">
@@ -131,7 +142,7 @@ function FollowUpCard({ scope, service, owed }: { scope: Scope; service: Custome
             {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
           </div>
         </div>
-        <p className="shrink-0 text-lg font-extrabold tabular-nums">{inr(service.fee)}</p>
+        {catalog.data && <FeeTag prices={service.prices} pricing={catalog.data.pricing} className="shrink-0" />}
       </div>
 
       <div className="mt-4 flex-1 space-y-3">
@@ -158,8 +169,8 @@ function StageView({ scope, service, stage, owed }: { scope: Scope; service: Cus
   switch (stage) {
     case "requested":
       return scope.viewer === "bd" ? <Authorize scope={scope} service={service} /> : (
-        <Waiting icon="clock" tone="warning" title="Waiting for your BD">
-          {mode === "Pay later" ? "Your BD is asked to stand guarantor." : "Your BD confirms your payment arrived."}
+        <Waiting icon="clock" tone="warning" title="Waiting for your BA">
+          {mode === "Pay later" ? "Your BA is asked to stand guarantor." : "Your BA confirms your payment arrived."}
         </Waiting>
       );
     case "processing":
@@ -261,6 +272,7 @@ function Authorize({ scope, service }: { scope: Extract<Scope, { viewer: "bd" }>
   const decline = useDecline(scope.bdId, scope.personId);
   const [guarantee, setGuarantee] = useState(false);
   const later = is(service.payment_mode, "Pay later");
+  const fee = service.prices[paidMode(service.payment_mode)].total;
   const busy = authorize.isPending || decline.isPending;
   const error = authorize.error ?? decline.error;
   return (
@@ -268,7 +280,7 @@ function Authorize({ scope, service }: { scope: Extract<Scope, { viewer: "bd" }>
       <StatusPill tone="warning" icon="alertcircle">Customer request · {later ? "Pay later" : "Pay now"}</StatusPill>
       {later ? (
         <Consent checked={guarantee} disabled={busy} onChange={setGuarantee}>
-          I know the customer, and I stand as guarantor for this fee of {inr(service.fee)}.
+          I know the customer, and I stand as guarantor for this fee of {inr(fee)} (incl. GST).
         </Consent>
       ) : (
         <p className="text-xs text-muted-foreground">Authorize once you have confirmed the customer's QR payment arrived.</p>
@@ -315,25 +327,35 @@ function OrderForm({ bd, service, busy, error, onClose, submit }: {
   bd: boolean; service: CustomerService; busy: boolean; error: Error | null; onClose: () => void;
   submit: (mode: PaymentMode, bdConsent: boolean, customerConsent: boolean) => void;
 }) {
+  const catalog = useCatalog();
   const [mode, setMode] = useState<PaymentMode>("pay_now");
   const [bdConsent, setBdConsent] = useState(false);
   const [customerConsent, setCustomerConsent] = useState(false);
   const consented = bd ? bdConsent && customerConsent : customerConsent;
-  const fee = service.fee;
+  // A follow-up never carries the joining fee.
+  const fee = service.prices[mode].total;
+  const saving = service.prices.pay_later.total - service.prices.pay_now.total;
   const go = () => submit(mode, bd && bdConsent, customerConsent);
 
   return (
     <Dialog open onClose={busy ? () => undefined : onClose} title={`${bd ? "Order" : "Request"} ${service.name}`}>
-      <div className="flex items-center justify-between rounded-xl bg-muted/50 px-4 py-3">
-        <span className="text-sm text-muted-foreground">Fee · no joining fee</span>
-        <span className="text-xl font-extrabold tabular-nums">{inr(fee)}</span>
-      </div>
+      {catalog.data ? (
+        <PriceBreakdown className="rounded-xl bg-muted/50 px-4 py-3" pricing={catalog.data.pricing} mode={mode}
+          lines={[{ key: service.code, label: service.name, note: "No joining fee", price: service.prices[mode] }]} />
+      ) : (
+        <div className="flex items-center justify-between rounded-xl bg-muted/50 px-4 py-3">
+          <span className="text-sm text-muted-foreground">Fee incl. GST · no joining fee</span>
+          <span className="text-xl font-extrabold tabular-nums">{inr(fee)}</span>
+        </div>
+      )}
 
       <div className="mt-4 space-y-3">
         <ModeCard active={mode === "pay_now"} disabled={busy} onClick={() => setMode("pay_now")} icon="qr"
-          title="Pay now" text={bd ? "Customer scans a UPI QR and pays the fee." : "Pay by UPI QR."} />
+          title="Pay now" text={bd ? "Customer scans a UPI QR and pays at the discounted price." : "Pay by UPI QR, at the discounted price."}
+          aside={<ModeAmount amount={service.prices.pay_now.total} saving={saving} />} />
         <ModeCard active={mode === "pay_later"} disabled={busy} onClick={() => setMode("pay_later")} icon="wallet"
-          title="Pay later" text={bd ? "LAS pays from the pool now; the customer repays later." : "Your BD stands guarantor."} />
+          title="Pay later" text={bd ? "LAS pays from the pool now; the customer repays the full amount later." : "Your BA stands guarantor; full amount."}
+          aside={<ModeAmount amount={service.prices.pay_later.total} />} />
       </div>
 
       {mode === "pay_now" ? (
@@ -341,7 +363,7 @@ function OrderForm({ bd, service, busy, error, onClose, submit }: {
           <UpiQr text={upiLink(UPI_ID, fee, `LAS ${service.name}`)} size={160} />
           <p className="text-sm font-semibold">{inr(fee)} to {UPI_ID}</p>
           <p className="text-xs text-muted-foreground">
-            {bd ? "Sample QR for now: no real payment is collected yet." : "Sample QR for now: your BD confirms the payment."}
+            {bd ? "Sample QR for now: no real payment is collected yet." : "Sample QR for now: your BA confirms the payment."}
           </p>
           <Button className="mt-1 w-full rounded-xl" disabled={busy} onClick={go}>
             <Icon name="check" /> {busy ? "Sending…" : bd ? "Payment received" : "I have completed the payment"}
@@ -358,10 +380,10 @@ function OrderForm({ bd, service, busy, error, onClose, submit }: {
             {bd ? `The customer has promised to pay this fee of ${inr(fee)}.` : `I hereby promise to pay this fee of ${inr(fee)}.`}
           </Consent>
           <p className="text-xs text-muted-foreground">
-            {bd ? "Its result stays locked until you confirm the customer has paid you." : "Your BD will be asked to stand guarantor."}
+            {bd ? "Its result stays locked until you confirm the customer has paid you." : "Your BA will be asked to stand guarantor."}
           </p>
           <Button className="w-full rounded-xl" disabled={busy || !consented} onClick={go}>
-            {busy ? "Processing…" : bd ? `Confirm pay later (${inr(fee)})` : "Send guarantee request to BD"}
+            {busy ? "Processing…" : bd ? `Confirm pay later (${inr(fee)})` : "Send guarantee request to BA"}
           </Button>
         </div>
       )}

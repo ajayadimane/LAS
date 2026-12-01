@@ -192,6 +192,11 @@ async def outstanding(
             # A round's Pay later is always recorded when paid; no row = an
             # earlier round paid now, nothing owed.
             continue
-        amount = row.amount if row is not None and row.amount is not None else s.fee
+        # No recorded amount: the service's full Pay later price.
+        amount = (
+            row.amount
+            if row is not None and row.amount is not None
+            else s.prices.pay_later.total
+        )
         out.append(Outstanding(code, s.name, amount))
     return out

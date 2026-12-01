@@ -9,11 +9,13 @@ from html import escape
 from urllib.parse import quote
 
 from app.core.config import ServiceConfig, Settings
+from app.services import pricing
 from app.services.intake.case_data import CaseData
 from app.services.intake.cases import subject_tag
 from app.services.intake.leads import form_link
 from app.services.intake.upi import qr_png, upi_link
 from app.services.mailer import Mail
+from app.services.pricing import Price, joining_price
 
 PAY_NOW = "PAY_NOW"
 PAY_LATER = "PAY_LATER"
@@ -41,6 +43,30 @@ def _who(data: CaseData) -> str:
 
 def _rupees(amount: int) -> str:
     return f"Rs {amount:,}"
+
+
+def _priced(p: Price, settings: Settings) -> str:
+    """ "Rs 1,000 + GST Rs 180 = Rs 1,180" (fee before any discount)."""
+    if not p.gst:
+        return _rupees(p.total)
+    gst = f"{settings.gst_label} {_rupees(p.gst)}"
+    return f"{_rupees(p.taxable)} + {gst} = {_rupees(p.total)}"
+
+
+def _fee_with_gst(fee: int, settings: Settings) -> str:
+    """ "Rs 1,000 + 18% GST" -- for a fee whose payment mode is not known."""
+    if not settings.gst_percent:
+        return _rupees(fee)
+    return f"{_rupees(fee)} + {settings.gst_percent:g}% {settings.gst_label}"
+
+
+def _discount_text(settings: Settings) -> str:
+    """ "10% off the service fees", or "" when there is no Pay now discount."""
+    pct = settings.pay_now_discount_percent
+    if not pct:
+        return ""
+    on = "fees" if settings.pay_now_discount_on_joining_fee else "service fees"
+    return f"{pct:g}% off the {on}"
 
 
 def _so_far(data: CaseData, settings: Settings) -> list[tuple[str, str]]:
@@ -224,14 +250,24 @@ def registered(
     """Registered: choose Pay now or Pay later. `joining_fee` None = unknown
     (an existing customer: charged only if this is their first payment)."""
     who = _who(data)
-    lines = [(s.name, _rupees(s.fee)) for s in services]
-    total = sum(s.fee for s in services)
-    if joining_fee:
-        lines.append(("Joining fee (first payment only)", _rupees(joining_fee)))
-        total += joining_fee
+    first = bool(joining_fee)
+    later = pricing.quote(services, "pay_later", settings, first_payment=first)
+    now = pricing.quote(services, "pay_now", settings, first_payment=first)
+    lines = [(x.name, _priced(p, settings)) for x, p in later.services]
+    if first:
+        lines.append(
+            ("Joining fee (first payment only)", _priced(later.joining, settings))
+        )
+    total = now.amount  # what Pay now asks for
+    off = _discount_text(settings)
+    totals = [("Pay later total", _rupees(later.amount))]
+    if now.amount != later.amount:
+        totals.append((f"Pay now total ({off})", _rupees(now.amount)))
+    else:
+        totals = [("Total", _rupees(later.amount))]
+    joining = _priced(joining_price("pay_later", settings), settings)
     fee_note = (
-        f"Plus the {_rupees(settings.joining_fee)} joining fee if this is the "
-        "customer's first payment."
+        f"Plus the joining fee of {joining} if this is the customer's first payment."
         if joining_fee is None
         else None
     )
@@ -250,8 +286,11 @@ def registered(
         else f"Pay now: once the customer has paid {_rupees(total)}, reply PAY NOW."
     )
     later_text = (
-        "Pay later: reply PAY LATER. You confirm the customer agreed to pay later "
-        "and you stand guarantor, as on the dashboard."
+        f"Pay later ({_rupees(later.amount)}): reply PAY LATER. You confirm the "
+        "customer agreed to pay later and you stand guarantor, as on the dashboard."
+        if joining_fee is not None
+        else "Pay later: reply PAY LATER. You confirm the customer agreed to pay "
+        "later and you stand guarantor, as on the dashboard."
     )
     docs = [
         d.filename
@@ -289,7 +328,7 @@ def registered(
             "",
             "Services:",
             *[f"  {k}: {v}" for k, v in lines],
-            f"  Total: {_rupees(total)}",
+            *[f"  {k}: {v}" for k, v in totals],
             *([f"  {fee_note}"] if fee_note else []),
             "",
             "How will the customer pay? Reply to this email with one of:",
@@ -321,7 +360,7 @@ def registered(
                 else ""
             ),
             "<p><b>Services</b></p>",
-            _table([*lines, ("Total", _rupees(total))]),
+            _table([*lines, *totals]),
             f"<p>{escape(fee_note)}</p>" if fee_note else "",
             "<p><b>How will the customer pay?</b></p>",
             f"<p>{_button(pay_now, 'Pay now', '#1F5E46')}"
@@ -384,9 +423,7 @@ def expired(ref: str, data: CaseData) -> Mail:
     )
 
 
-def not_registered(
-    their_subject: str, settings: Settings, sender: str = ""
-) -> Mail:
+def not_registered(their_subject: str, settings: Settings, sender: str = "") -> Mail:
     """The reply to an authenticated sender who is not a registered BD.
 
     The same lead-capture mail LAS_Email used to send (its template T36): what
@@ -404,9 +441,11 @@ def not_registered(
         "because the project report is incomplete, a document is missing, or the "
         "credit score comes as a surprise. We help you fix that early.",
     )
+    off = _discount_text(settings)
     fees = (
-        f"Fees: a one-time joining fee of Rs {settings.joining_fee:,} for new "
-        "customers, plus the service fee shown above."
+        "Fees: a one-time joining fee of "
+        f"{_fee_with_gst(settings.joining_fee, settings)} for new customers, plus "
+        "the service fee shown above." + (f" Pay at once and get {off}." if off else "")
     )
     step = (
         "Next step: tell us your state, district and mobile number, we'll connect "
@@ -418,7 +457,7 @@ def not_registered(
     )
     lines = [
         f"{x.name}{': ' + x.description if x.description else ''} "
-        f"(Fee: {_rupees(x.fee)})"
+        f"(Fee: {_fee_with_gst(x.fee, settings)})"
         for x in services
     ]
     text_parts = ["Dear Sir/Madam,", "", *intro, "", "How we can help"]
@@ -439,7 +478,7 @@ def not_registered(
     items = "".join(
         f"<li><strong>{escape(x.name)}</strong>"
         + (f": {escape(x.description)}" if x.description else "")
-        + f" (Fee: {escape(_rupees(x.fee))})</li>"
+        + f" (Fee: {escape(_fee_with_gst(x.fee, settings))})</li>"
         for x in services
     )
     button = (
@@ -871,7 +910,7 @@ def report_due_customer(
         "Scan the QR below with any UPI app, or pay from your LAS dashboard."
         if upi_images
         else "Pay from your LAS dashboard (Pay to view report).",
-        "Once your BD confirms the payment, the report opens in your dashboard.",
+        "Once your BA confirms the payment, the report opens in your dashboard.",
     ]
     return Mail(
         to="",

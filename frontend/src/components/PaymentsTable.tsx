@@ -9,6 +9,7 @@ import { readPaymentMode, readPaymentStatus } from "@/lib/customerStatus";
 import { cn } from "@/lib/cn";
 import { copyText, inr } from "@/lib/format";
 import { serviceIcon } from "@/lib/serviceIcons";
+import { paidMode } from "@/lib/pricing";
 
 /**
  * Per-service payment details, for the customer's Billing page and the BD's
@@ -25,7 +26,7 @@ const isPayLater = (s: CustomerService) => readPaymentMode(s.payment_mode) === "
 
 function paymentState(s: CustomerService, viewer: Viewer): { label: string; tone: Tone } {
   if (s.requested) {
-    const bd = viewer === "bd" ? "your" : "BD";
+    const bd = viewer === "bd" ? "your" : "BA";
     return isPayLater(s)
       ? { label: `Awaiting ${bd} guarantee`, tone: "warning" }
       : { label: `Awaiting ${bd} confirmation`, tone: "warning" };
@@ -34,15 +35,21 @@ function paymentState(s: CustomerService, viewer: Viewer): { label: string; tone
   return { label, tone };
 }
 
+/** What the service costs with GST, at the price of the mode it was (or will be) paid with. */
+export const amountOf = (s: CustomerService) => s.prices[paidMode(s.payment_mode)].total;
+
 /** The services with a payment (opted or requested), the joining fee if charged, and totals. */
 export function usePayments(data: CustomerServices | undefined) {
   const catalog = useCatalog();
   const rows = data?.services.filter((s) => s.opted || s.requested) ?? [];
-  const joiningFee = data && !data.first_payment ? (catalog.data?.joining_fee ?? null) : null;
+  // Which payment carried the joining fee is not recorded: all Pay now = the
+  // Pay now price (differs only if the joining fee is discounted).
+  const joiningMode = rows.filter(isPaid).every((s) => paidMode(s.payment_mode) === "pay_now") ? "pay_now" : "pay_later";
+  const joiningFee = data && !data.first_payment ? (catalog.data?.joining_fee_prices[joiningMode].total ?? null) : null;
   return {
     rows,
     joiningFee,
-    totalPaid: rows.filter(isPaid).reduce((sum, s) => sum + s.fee, 0) + (joiningFee ?? 0),
+    totalPaid: rows.filter(isPaid).reduce((sum, s) => sum + amountOf(s), 0) + (joiningFee ?? 0),
     payLater: rows.filter((s) => isPaid(s) && isPayLater(s)).length,
     awaiting: rows.filter((s) => !isPaid(s)).length,
   };
@@ -58,7 +65,7 @@ export function PaymentsTable({ query, viewer }: { query: UseQueryResult<Custome
           <thead className="border-b bg-muted/60 text-left text-xs font-semibold text-muted-foreground">
             <tr>
               <th className="px-5 py-4">Service</th>
-              <th className="px-5 py-4 text-right">Amount</th>
+              <th className="px-5 py-4 text-right">Amount (incl. GST)</th>
               <th className="px-5 py-4">Payment mode</th>
               <th className="px-5 py-4">Status</th>
               <th className="px-5 py-4">Transaction ID</th>
@@ -85,7 +92,12 @@ export function PaymentsTable({ query, viewer }: { query: UseQueryResult<Custome
                           <RowIcon icon={serviceIcon(s.code)} solid /> {s.name}
                         </span>
                       </td>
-                      <td className="px-5 py-4 text-right font-semibold tabular-nums">{inr(s.fee)}</td>
+                      <td className="px-5 py-4 text-right tabular-nums">
+                        <span className="block font-semibold">{inr(amountOf(s))}</span>
+                        <span className="block text-[11px] text-muted-foreground">
+                          {inr(s.fee)}{s.prices[paidMode(s.payment_mode)].discount > 0 && " − discount"} + GST
+                        </span>
+                      </td>
                       <td className="px-5 py-4">{readPaymentMode(s.payment_mode) ?? "–"}</td>
                       <td className="px-5 py-4">
                         <StatusPill tone={state.tone} icon={state.tone === "success" ? "checkcircle" : undefined}>{state.label}</StatusPill>

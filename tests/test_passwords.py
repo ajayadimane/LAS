@@ -22,3 +22,16 @@ def test_avoids_look_alike_characters():
 def test_rejects_a_length_too_short_for_every_class():
     with pytest.raises(ValueError):
         temporary_password(3)
+
+
+@pytest.mark.parametrize("length", [6, 8, 12])
+def test_numeric_is_digits_only_and_never_trivial(length):
+    for _ in range(200):
+        p = temporary_password(length, numeric=True)
+        assert len(p) == length and p.isdigit()
+        assert len(set(p)) > 1
+        assert p not in "0123456789012345" and p not in "9876543210987654"
+
+
+def test_customer_logins_get_a_numeric_password_by_default(settings):
+    assert settings.customer_password_numeric is True

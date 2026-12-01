@@ -22,7 +22,7 @@ export default function Placeholder({ title }: { title: string }) {
         </div>
         {session && (
           <p className="mt-3 text-sm text-muted-foreground">
-            Signed in as {session.role === "bd" ? "BD" : "customer"}{" "}
+            Signed in as {session.role === "bd" ? "BA" : "customer"}{" "}
             <span className="font-semibold text-foreground">{session.userId}</span>
             {session.expiresAt && <> until {new Date(session.expiresAt * 1000).toLocaleString("en-IN")}</>}
           </p>

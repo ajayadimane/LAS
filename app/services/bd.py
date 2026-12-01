@@ -228,7 +228,9 @@ class BdService:
         password, which exists nowhere else afterwards.
         """
         s = self._settings
-        password = temporary_password(s.customer_password_length)
+        password = temporary_password(
+            s.customer_password_length, numeric=s.customer_password_numeric
+        )
         req = CreateUserRequest(
             user_name=person_id,
             email=email,

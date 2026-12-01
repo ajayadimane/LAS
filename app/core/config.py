@@ -14,9 +14,15 @@ class ServiceDetail(BaseModel):
     field (`field_id`), one value per customer."""
 
     key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    # Short name, for summaries, error messages and emails ("Bank name").
     label: str
     field_id: str
     max_length: int = Field(default=100, ge=1, le=500)
+    # What the form asks (user, 2026-12-01); empty = the label.
+    question: str = ""
+    # An example inside the empty field, and a line of help under it.
+    placeholder: str = ""
+    hint: str = ""
 
 
 class ServiceConfig(BaseModel):
@@ -39,6 +45,9 @@ class ServiceConfig(BaseModel):
     field_id: str | None = None
     # Asked for when the service is chosen (user, 2026-11-05).
     details: list[ServiceDetail] = Field(default_factory=list)
+    # Heading and one line of context above those questions.
+    details_title: str = ""
+    details_intro: str = ""
     # Produces a report (DPR analysis): the finished report PDF is written
     # back to this person custom field and the service status becomes
     # "Report ready" (user, 2026-11-16). None = no report.
@@ -81,10 +90,27 @@ DEFAULT_SERVICES = [
         # Created on the sandbox by the user, 2026-11-16, with this spelling
         # (the other DPR Analysis fields are DPR_Analysis_*).
         report_field_id="DPR_ANALYSIS_Report",
+        details_title="About the loan application",
+        details_intro="We review the DPR against the lending rules of the bank "
+        "you are applying to, so please tell us which bank it is.",
         details=[
-            ServiceDetail(key="bank_name", label="Bank name", field_id="BankName"),
             ServiceDetail(
-                key="project_name", label="Project name", field_id="Project_Name"
+                key="bank_name",
+                label="Bank name",
+                field_id="BankName",
+                question="Please enter the name of the bank you want to apply to",
+                placeholder="e.g. State Bank of India",
+                hint="Write the bank's full name. We check the DPR against this "
+                "bank's loan rules.",
+            ),
+            ServiceDetail(
+                key="project_name",
+                label="Project name",
+                field_id="Project_Name",
+                question="Please enter the name of your project",
+                placeholder="e.g. Sri Lakshmi Dairy Farm",
+                hint="As written in the DPR, or the name you call your project "
+                "or business.",
             ),
         ],
     ),
@@ -177,7 +203,9 @@ class Settings(BaseSettings):
     # Bounded Gemini reasoning budget for the supported 2.5 family.
     # Controls hidden thinking tokens separately from response size.
     dpr_agentic_thinking_budget: int = Field(default=512, ge=0, le=4096)
-    dpr_agentic_thinking_level: str | None = None  # Opt-in for compatible Gemini 3 models
+    dpr_agentic_thinking_level: str | None = (
+        None  # Opt-in for compatible Gemini 3 models
+    )
     dpr_agentic_max_output_tokens: int = Field(default=6144, ge=512, le=16384)
     # Gemini rates for DPR_AGENTIC_GEMINI_MODEL, in USD (run_cost.py). Each
     # analysis run stores its cost at the rates set when it ran; the cost is
@@ -185,9 +213,7 @@ class Settings(BaseSettings):
     # flash doubles on 2027-01-01), so update them with the model.
     dpr_gemini_price_input_per_mtok_usd: float | None = Field(default=None, ge=0)
     dpr_gemini_price_output_per_mtok_usd: float | None = Field(default=None, ge=0)
-    dpr_gemini_price_cached_input_per_mtok_usd: float | None = Field(
-        default=None, ge=0
-    )
+    dpr_gemini_price_cached_input_per_mtok_usd: float | None = Field(default=None, ge=0)
     dpr_gemini_price_search_per_1k_usd: float | None = Field(default=None, ge=0)
     # Optional: also store each run's cost in rupees at this rate.
     dpr_usd_to_inr: float | None = Field(default=None, gt=0)
@@ -400,9 +426,11 @@ class Settings(BaseSettings):
     customer_iam_group_name: str = "LAS.enduser"
     bd_iam_group_name: str = "LAS.admin"
     # Length of the temporary password generated for a new customer login.
-    # The vendor's password policy is undocumented; the generated value mixes
-    # upper, lower, digit and symbol to satisfy the usual Keycloak rules.
-    customer_password_length: int = Field(default=12, ge=8, le=64)
+    # The vendor's password policy is undocumented.
+    customer_password_length: int = Field(default=12, ge=6, le=64)
+    # Digits only (user, 2026-12-01), so it is easy to type on a phone. False
+    # = mixed upper, lower, digit and symbol, for a stricter Keycloak policy.
+    customer_password_numeric: bool = True
     # The vendor requires a settlement account on every person. Until the
     # dashboard collects a real one, every customer gets this placeholder
     # (user, 2026-10-27). Replace before production.
@@ -470,6 +498,15 @@ class Settings(BaseSettings):
         default_factory=lambda: [s.model_copy() for s in DEFAULT_SERVICES]
     )
     joining_fee: int = 295
+    # Pricing (user, 2026-11-30). Fees above are before tax. GST is added to
+    # every fee (joining fee included); Pay now gets a discount on the fee
+    # before GST is worked out, Pay later pays the full amount. Each line is
+    # rounded to whole rupees (half up). See app/services/pricing.py.
+    gst_percent: float = Field(default=18, ge=0, le=100)
+    gst_label: str = "GST"
+    pay_now_discount_percent: float = Field(default=10, ge=0, le=100)
+    # Whether the Pay now discount also applies to the one-time joining fee.
+    pay_now_discount_on_joining_fee: bool = False
     # The LAS team's key for uploading a corrected DPR (DPR Correction):
     # PUT /internal/v1/dpr-corrections/{person_id}/deliverable. None = that
     # route is off; scripts/deliver_dpr_correction.py works without it.

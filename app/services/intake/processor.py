@@ -62,6 +62,7 @@ from app.services.intake.vendor_session import (
     IntakeVendorSession,
 )
 from app.services.mailer import Mail, Mailer, MailNotConfiguredError, MailSendError
+from app.services.pricing import service_price
 from app.services.service_fields import ServiceFields, due_code
 
 logger = get_logger(__name__)
@@ -194,7 +195,10 @@ class IntakeProcessor:
             await self._enrolment._write(person_id, values, changes, ctx)  # noqa: SLF001
             owed = await outstanding(self._enrolment, engine, person_id, None, ctx)
             due = due_code(svc, values)
-            amount = next((i.amount for i in owed if i.code == due), svc.fee)
+            amount = next(
+                (i.amount for i in owed if i.code == due),
+                service_price(svc, "pay_later", self._settings).total,
+            )
             emailed = await self._email_bd(
                 person_id,
                 person.broker_id,
