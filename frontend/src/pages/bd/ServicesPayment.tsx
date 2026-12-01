@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   documentPath, isOutcomeUnknown, mainServices, useAuthorize, useCatalog, useCustomerServices, useDecline, usePayment, useUploadDocument,
-  type CustomerService, type PaymentMode, type ServiceDetails,
+  type CustomerService, type PaymentChoice, type ServiceDetails,
 } from "@/api/services";
 import { ApiError } from "@/api/client";
 import { DocumentPreview } from "@/components/DocumentPreview";
@@ -11,7 +11,7 @@ import { Dropzone } from "@/components/ui/Dropzone";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { Consent, ModeCard } from "@/components/PaymentChoice";
-import { FeeTag, ModeAmount, PriceBreakdown, type PriceLine } from "@/components/PriceBreakdown";
+import { FeeTag, ModeAmount, PriceBreakdown } from "@/components/PriceBreakdown";
 import { FollowUpServices } from "@/components/SubServicesPanel";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -19,10 +19,10 @@ import { useToast } from "@/components/ui/Toast";
 import { UpiQr, upiLink } from "@/components/ui/UpiQr";
 import { UPI_ID } from "@/data/catalog";
 import { cn } from "@/lib/cn";
-import { readPaymentMode, readPaymentStatus, readServiceStatus } from "@/lib/customerStatus";
+import { JOINING_NOW_LABEL, isGuaranteed, readPaymentMode, readPaymentStatus, readServiceStatus } from "@/lib/customerStatus";
 import { inr, inrShort } from "@/lib/format";
 import { serviceIcon } from "@/lib/serviceIcons";
-import { gstText, paidMode, sumPrices } from "@/lib/pricing";
+import { gstText, paidMode, quoteFor } from "@/lib/pricing";
 
 /**
  * Step 2 of adding a customer: choose services, pay, upload documents.
@@ -159,7 +159,7 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
   const catalog = useCatalog().data!;
   const pay = usePayment(bdId, personId);
   const [selected, setSelected] = useState<string[]>([]);
-  const [mode, setMode] = useState<PaymentMode | null>(null);
+  const [mode, setMode] = useState<PaymentChoice | null>(null);
   const [bdConsent, setBdConsent] = useState(false);
   const [customerConsent, setCustomerConsent] = useState(false);
   const [details, setDetails] = useState<ServiceDetails>({});
@@ -167,18 +167,14 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
   const available = mainServices(catalog.services).filter((s) => !opted.includes(s.code));
   const chosen = available.filter((s) => selected.includes(s.code));
   const inHouse = chosen.filter((s) => !s.external);
-  // Each line priced by the middleware for a mode; the payment is their sum.
-  const linesFor = (m: PaymentMode): PriceLine[] => [
-    ...inHouse.map((s) => ({ key: s.code, label: s.name, price: s.prices[m] })),
-    ...(firstPayment
-      ? [{ key: "joining", label: "Joining fee", note: "One-time, first payment only", price: catalog.joining_fee_prices[m] }]
-      : []),
-  ];
-  const totalFor = (m: PaymentMode) => sumPrices(linesFor(m).map((l) => l.price)).total;
-  const nowTotal = inHouse.length ? totalFor("pay_now") : 0;
-  const laterTotal = inHouse.length ? totalFor("pay_later") : 0;
+  // Each line priced by the middleware for a choice; the payment is their sum.
+  const quote = (m: PaymentChoice) => quoteFor(inHouse, firstPayment ? catalog.joining_fee_prices : null, m);
+  const nowTotal = inHouse.length ? quote("pay_now").total : 0;
+  const laterTotal = inHouse.length ? quote("pay_later").total : 0;
+  const split = quote("joining_now");
   const saving = laterTotal - nowTotal;
-  const total = mode === "pay_now" ? nowTotal : laterTotal;
+  const current = quote(mode ?? "pay_later");
+  const total = current.total;
   const unknown = isOutcomeUnknown(pay.error);
   const busy = pay.isPending || unknown;
   const detailsDone = detailsComplete(inHouse, details);
@@ -200,7 +196,12 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
       {
         onSuccess: (res) => {
           if (res.status_recorded) {
-            toast(`${inr(res.amount)} ${res.mode === "pay_now" ? "payment recorded" : "paid from the pool"}`, "success");
+            toast(
+              res.mode === "joining_now"
+                ? `Joining fee ${inr(res.paid_now)} recorded; ${inr(res.paid_later)} paid from the pool`
+                : `${inr(res.amount)} ${res.mode === "pay_now" ? "payment recorded" : "paid from the pool"}`,
+              "success",
+            );
           } else {
             toast("Payment made, but not recorded on the customer. Contact support; do not pay again.", "default");
           }
@@ -257,9 +258,10 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
           ) : (
             <PriceBreakdown
               className="pt-4"
-              lines={linesFor(mode ?? "pay_later")}
+              lines={current.lines}
               pricing={catalog.pricing}
               mode={mode}
+              split={mode === "joining_now" ? { now: current.now, later: current.later } : undefined}
               saving={saving}
               extra={chosen.filter((s) => s.external).map((s) => (
                 <Line key={s.code} label={`${s.name} (paid on partner portal)`} amount={inr(s.fee)} struck />
@@ -279,6 +281,12 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
               <ModeCard active={mode === "pay_later"} disabled={busy} onClick={() => setMode("pay_later")} icon="wallet"
                 title="Pay later" text="LAS pays from the pool now; the customer repays the full amount later."
                 aside={<ModeAmount amount={laterTotal} />} />
+              {firstPayment && (
+                <ModeCard active={mode === "joining_now"} disabled={busy} onClick={() => setMode("joining_now")} icon="banknote"
+                  title="Joining fee now, services later"
+                  text={`Customer pays the ${inr(split.now)} joining fee by UPI QR today; LAS pays the services from the pool and the customer repays them later.`}
+                  aside={<ModeAmount amount={split.now} />} />
+              )}
             </div>
 
             {!detailsDone && (
@@ -294,6 +302,29 @@ function ChooseAndPay({ bdId, personId, opted, firstPayment, onPaid }: {
                 <p className="text-xs text-muted-foreground">Sample QR for now: no real payment is collected yet.</p>
                 <Button className="mt-1 w-full rounded-xl" disabled={busy || !detailsDone} onClick={submit}>
                   {pay.isPending ? "Recording…" : <><Icon name="check" /> Payment received</>}
+                </Button>
+              </div>
+            )}
+
+            {mode === "joining_now" && (
+              <div className="mt-4 space-y-4 rounded-xl bg-muted/50 p-4">
+                <div className="flex flex-col items-center gap-2 text-center">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Step 1 · Joining fee now</p>
+                  <UpiQr text={upiLink(UPI_ID, current.now, `LAS joining fee ${personId}`)} size={150} />
+                  <p className="text-sm font-semibold">{inr(current.now)} to {UPI_ID}</p>
+                  <p className="text-xs text-muted-foreground">Sample QR for now: no real payment is collected yet.</p>
+                </div>
+                <div className="space-y-3 border-t pt-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Step 2 · Services later</p>
+                  <Consent checked={bdConsent} disabled={busy} onChange={setBdConsent}>
+                    I know the customer, and I stand as guarantor for their service fees of {inr(current.later)}.
+                  </Consent>
+                  <Consent checked={customerConsent} disabled={busy} onChange={setCustomerConsent}>
+                    The customer has paid the joining fee and promised to pay the service charges of {inr(current.later)}.
+                  </Consent>
+                </div>
+                <Button className="w-full rounded-xl" disabled={busy || !bdConsent || !customerConsent || !detailsDone} onClick={submit}>
+                  {pay.isPending ? "Processing payment…" : `Joining fee received · confirm (${inr(current.later)} later)`}
                 </Button>
               </div>
             )}
@@ -356,7 +387,8 @@ function RequestRow({ bdId, personId, service }: RowProps) {
   const authorize = useAuthorize(bdId, personId);
   const decline = useDecline(bdId, personId);
   const [guarantee, setGuarantee] = useState(false);
-  const later = readPaymentMode(service.payment_mode) === "Pay later";
+  const later = isGuaranteed(service.payment_mode);
+  const joiningNow = readPaymentMode(service.payment_mode) === JOINING_NOW_LABEL;
   const price = service.prices[paidMode(service.payment_mode)];
   const busy = authorize.isPending || decline.isPending || isOutcomeUnknown(authorize.error);
 
@@ -375,12 +407,12 @@ function RequestRow({ bdId, personId, service }: RowProps) {
             <p className="flex items-center gap-1.5 font-bold">
               {service.name} <Icon name="alertcircle" className="h-4 w-4 text-warning-foreground" />
             </p>
-            <StatusPill tone="warning" className="mt-1">Customer request · {later ? "Pay later" : "Pay now"}</StatusPill>
+            <StatusPill tone="warning" className="mt-1">Customer request · {joiningNow ? JOINING_NOW_LABEL : later ? "Pay later" : "Pay now"}</StatusPill>
             <DetailsSummary details={service.details} className="mt-1.5 text-xs text-muted-foreground" />
           </div>
         </div>
         <div className="text-right">
-          <p className="text-xs text-muted-foreground">{later ? "Pay later" : "Pay now"} · incl. GST</p>
+          <p className="text-xs text-muted-foreground">{later ? "Pay later" : "Pay now"}{joiningNow && " (services)"} · incl. GST</p>
           <p className="text-xl font-extrabold tabular-nums">{inrShort(price.total)}</p>
           <p className="text-[11px] text-muted-foreground tabular-nums">
             {inrShort(price.fee)}{price.discount > 0 && ` − ${inrShort(price.discount)} discount`} + GST {inrShort(price.gst)}
@@ -388,6 +420,12 @@ function RequestRow({ bdId, personId, service }: RowProps) {
         </div>
       </div>
       <div className="mt-4 border-t border-warning-foreground/15 pt-4">
+        {joiningNow && (
+          <p className="mb-3 flex items-start gap-2 rounded-xl border border-info-foreground/20 bg-info/50 px-3 py-2 text-sm text-info-foreground">
+            <Icon name="info" className="mt-0.5 h-4 w-4 shrink-0" />
+            The customer pays the joining fee by UPI QR now. Authorize once it has arrived; the service fee is paid from the pool.
+          </p>
+        )}
         {later ? (
           <div className="rounded-xl border border-warning-foreground/15 bg-card px-4 py-3">
             <Consent checked={guarantee} disabled={busy} onChange={setGuarantee}>

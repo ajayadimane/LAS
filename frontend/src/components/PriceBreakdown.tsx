@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { PaymentMode, PriceInfo, Prices, Pricing } from "@/api/services";
+import type { PaymentChoice, PriceInfo, Prices, Pricing } from "@/api/services";
 import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/cn";
 import { inr, inrShort } from "@/lib/format";
@@ -19,11 +19,13 @@ export interface PriceLine {
 }
 
 /** The lines at their fee, then subtotal, Pay now discount, GST and the total payable. */
-export function PriceBreakdown({ lines, pricing, mode, saving, extra, className }: {
+export function PriceBreakdown({ lines, pricing, mode, split, saving, extra, className }: {
   lines: PriceLine[];
   pricing: Pricing;
   /** null: no mode chosen yet -- the full (Pay later) price is shown. */
-  mode: PaymentMode | null;
+  mode: PaymentChoice | null;
+  /** The joining-fee-now split: what is collected by QR now and what is paid later. */
+  split?: { now: number; later: number };
   /** What Pay now would save; hinted while no mode is chosen. */
   saving?: number;
   /** Extra rows under the lines (e.g. partner-portal services, struck out). */
@@ -53,11 +55,18 @@ export function PriceBreakdown({ lines, pricing, mode, saving, extra, className 
         <span>
           <span className="block text-sm font-semibold">Total payable</span>
           <span className="block text-[11px] text-muted-foreground">
-            {mode === "pay_now" ? "Pay now price, incl. GST" : mode === "pay_later" ? "Pay later price, incl. GST" : "Incl. GST"}
+            {mode === "pay_now" ? "Pay now price, incl. GST" : mode === "pay_later" ? "Pay later price, incl. GST"
+              : mode === "joining_now" ? "Joining fee now, services later, incl. GST" : "Incl. GST"}
           </span>
         </span>
         <span className="text-xl font-extrabold tabular-nums text-accent-foreground">{inr(total.total)}</span>
       </div>
+      {split && (
+        <div className="grid grid-cols-2 gap-2">
+          <SplitPart icon="qr" label="Pay now (joining fee)" amount={split.now} />
+          <SplitPart icon="wallet" label="Pay later (services)" amount={split.later} />
+        </div>
+      )}
       {mode === null && !!saving && saving > 0 && <SavingsHint pricing={pricing} saving={saving} />}
     </div>
   );
@@ -126,6 +135,17 @@ export function ModeAmount({ amount, saving }: { amount: number; saving?: number
         </span>
       )}
     </span>
+  );
+}
+
+function SplitPart({ icon, label, amount }: { icon: "qr" | "wallet"; label: string; amount: number }) {
+  return (
+    <div className="rounded-xl border bg-card px-3 py-2">
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+        <Icon name={icon} className="h-3.5 w-3.5" /> {label}
+      </p>
+      <p className="mt-0.5 text-base font-extrabold tabular-nums">{inr(amount)}</p>
+    </div>
   );
 }
 

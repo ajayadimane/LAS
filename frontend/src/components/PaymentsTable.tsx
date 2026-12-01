@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { StatusPill, type Tone } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
-import { readPaymentMode, readPaymentStatus } from "@/lib/customerStatus";
+import { isGuaranteed, readPaymentMode, readPaymentStatus } from "@/lib/customerStatus";
 import { cn } from "@/lib/cn";
 import { copyText, inr } from "@/lib/format";
 import { serviceIcon } from "@/lib/serviceIcons";
@@ -22,7 +22,7 @@ import { paidMode } from "@/lib/pricing";
 export type Viewer = "customer" | "bd";
 
 const isPaid = (s: CustomerService) => !s.requested && readPaymentStatus(s.payment_status).bucket === "paid";
-const isPayLater = (s: CustomerService) => readPaymentMode(s.payment_mode) === "Pay later";
+const isPayLater = (s: CustomerService) => isGuaranteed(s.payment_mode);
 
 function paymentState(s: CustomerService, viewer: Viewer): { label: string; tone: Tone } {
   if (s.requested) {

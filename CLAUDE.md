@@ -226,6 +226,11 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   moves, the dues record and the emails quote. The joining fee is discounted only if
   `PAY_NOW_DISCOUNT_ON_JOINING_FEE`. The API sends ready-made `prices` (catalog, customer
   services); the UI never computes tax itself. Payments made before 2026-11-30 were fee only.
+  **Third option, first payment only** (user, 2026-12-01): mode `joining_now` -- joining fee by
+  QR now (Pay now price, BA confirms), services from the pool (Pay later price, both consents);
+  the transfer and the dues cover the services only; the services are stored as `Pay later`. A
+  customer's own request waits as `Joining fee now` (`PAYMENT_MODE_JOINING_NOW`). Not offered in
+  the intake emails (Pay now / Pay later only).
 - **Service details** (user, 2026-11-05): choosing DPR Analysis asks for the
   bank name and project name, stored per customer in custom fields
   `BankName` (searchable, SK6) and `Project_Name`, written one each with

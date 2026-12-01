@@ -131,11 +131,18 @@ export interface CustomerServices {
   payment_in_progress: boolean;
 }
 
+/** How one fee is priced. */
 export type PaymentMode = "pay_now" | "pay_later";
+
+/**
+ * How a payment is made: all now, all later, or (first payment only) the
+ * joining fee now by QR and the services later from the pool.
+ */
+export type PaymentChoice = PaymentMode | "joining_now";
 
 export interface PaymentInput {
   services: string[];
-  mode: PaymentMode;
+  mode: PaymentChoice;
   bd_consent?: boolean;
   customer_consent?: boolean;
   /** Required for every chosen service with details. */
@@ -144,13 +151,17 @@ export interface PaymentInput {
 
 export interface PaymentResponse {
   person_id: string;
-  mode: PaymentMode;
+  mode: PaymentChoice;
   services: string[];
   /** Charged, GST included, less any Pay now discount. */
   amount: number;
   /** The part of amount that is the joining fee, with GST (first payment only). */
   joining_fee: number;
   breakdown: PriceInfo;
+  /** Collected by QR now. */
+  paid_now: number;
+  /** Paid from the pool; the customer repays it later. */
+  paid_later: number;
   payment_status: string;
   transfer: VendorAck | null;
   /** False: the money moved but the customer is not marked paid. Never pay again. */

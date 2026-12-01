@@ -62,3 +62,12 @@ def test_the_catalog_lists_both_prices(client):
     geo = next(x for x in body["services"] if x["code"] == "GEO_CHECK")
     assert geo["prices"]["pay_now"]["total"] == 531
     assert geo["prices"]["pay_later"]["total"] == 590
+
+
+def test_joining_now_prices_the_joining_fee_now_and_the_services_later():
+    s = _settings()
+    q = quote([GEO, DPR], "joining_now", s, first_payment=True)
+    assert (q.paid_now, q.paid_later) == (348, 590 + 1180)
+    # Without a joining fee left to pay it is plain Pay later.
+    q = quote([GEO], "joining_now", s, first_payment=False)
+    assert (q.choice, q.paid_now, q.paid_later) == ("pay_later", 0, 590)

@@ -11,7 +11,10 @@ from pydantic import BaseModel, Field, model_validator
 from app.schemas.common import VendorAck
 from app.schemas.document import FileInfo
 
-PaymentMode = Literal["pay_now", "pay_later"]
+# pay_now: everything by QR now. pay_later: everything from the pool, the
+# customer repays. joining_now (first payment only): the joining fee by QR
+# now, the services from the pool.
+PaymentMode = Literal["pay_now", "pay_later", "joining_now"]
 
 # Per chosen service code, its details by key:
 # {"DPR_ANALYSIS": {"bank_name": "SBI", "project_name": "Dairy unit"}}
@@ -198,12 +201,15 @@ class PaymentRequest(BaseModel):
         "services are paid there and are rejected here.",
         examples=[["DPR_ANALYSIS", "GEO_CHECK"]],
     )
-    mode: PaymentMode
+    mode: PaymentMode = Field(
+        description="joining_now is allowed on the first payment only."
+    )
     bd_consent: bool = Field(
-        default=False, description="Pay later only: the BD agrees."
+        default=False, description="Pay later and joining_now: the BA agrees."
     )
     customer_consent: bool = Field(
-        default=False, description="Pay later only: the customer agrees."
+        default=False,
+        description="Pay later and joining_now: the customer agrees.",
     )
     details: ServiceDetails = Field(
         default_factory=dict,
@@ -224,6 +230,14 @@ class PaymentResponse(BaseModel):
         description="The part of `amount` that is the joining fee (with GST)."
     )
     breakdown: PriceInfo = Field(description="`amount`, broken down.")
+    paid_now: int = Field(
+        default=0, description="The part of `amount` collected by QR now."
+    )
+    paid_later: int = Field(
+        default=0,
+        description="The part of `amount` paid from the pool; the customer "
+        "repays it later.",
+    )
     payment_status: str = Field(description="As written to Payment_Status.")
     transfer: VendorAck | None = Field(
         default=None,

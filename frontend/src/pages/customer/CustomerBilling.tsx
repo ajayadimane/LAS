@@ -24,6 +24,7 @@ export default function CustomerBilling() {
     { label: "Service Fee Account", icon: "wallet", onClick: () => navigate(`${paths.customerDashboard}?open=wallet`) },
     { label: "Billing & invoices", icon: "receipt", active: true },
     { label: "Profile", icon: "user", onClick: () => navigate(`${paths.customerDashboard}?open=profile`) },
+    { label: "How it works", icon: "compass", onClick: () => navigate(`${paths.customerDashboard}?open=guide`) },
   ];
 
   return (

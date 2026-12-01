@@ -7,7 +7,7 @@ import type {
   CustomerServices,
   DocumentUploadResponse,
   Dues,
-  PaymentMode,
+  PaymentChoice,
   PaymentResponse,
   ReportAnnexures,
   ReportSummary,
@@ -18,7 +18,7 @@ import type {
 
 export interface ServiceRequestInput {
   services: string[];
-  mode: PaymentMode;
+  mode: PaymentChoice;
   /** Pay later: "I promise to pay these service charges". */
   customer_consent?: boolean;
   /** Required for every chosen service with details. */
@@ -27,7 +27,7 @@ export interface ServiceRequestInput {
 
 export interface ServiceRequestResponse {
   person_id: string;
-  mode: PaymentMode;
+  mode: PaymentChoice;
   services: string[];
   amount: number;
   /** True: nothing is charged until the BD authorizes. */

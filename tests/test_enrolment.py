@@ -523,6 +523,48 @@ def test_an_added_service_paid_later_transfers_only_its_fee(
     assert _bodies(transfer)[0]["amount"] == 590
 
 
+def test_joining_now_takes_the_joining_fee_now_and_the_services_from_the_pool(
+    client, person, fields, transfer
+):
+    """User, 2026-12-01: a first payment may pay the joining fee by QR now and
+    the services later (from the pool, the BA standing guarantor)."""
+    response = client.post(
+        f"{BASE}/payment", json={**PAY_LATER, "mode": "joining_now"}, headers=AUTH
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    # Services at the Pay later price (1180 + 590); joining fee at the Pay now
+    # price (not discounted by default: 348).
+    assert (body["paid_now"], body["paid_later"]) == (348, 1180 + 590)
+    assert (body["amount"], body["joining_fee"]) == (348 + 1180 + 590, 348)
+    assert body["mode"] == "joining_now"
+    # Only the services move from the pool: the BA received the joining fee.
+    assert _bodies(transfer)[0]["amount"] == 1180 + 590
+    # The services themselves are Pay later.
+    assert _written(fields, 0)["GeoCheck_PayMode"] == "Pay later"
+    assert _written(fields, 0)["Payment_Mode"] == "Pay later"
+
+
+def test_joining_now_needs_both_consents(client, person, fields, transfer):
+    payload = {**PAY_LATER, "mode": "joining_now", "bd_consent": False}
+    assert client.post(f"{BASE}/payment", json=payload, headers=AUTH).status_code == 422
+    assert not transfer.called
+
+
+def test_joining_now_is_only_for_the_first_payment(client, person, fields, transfer):
+    person(**PAID_GEO)
+    payload = {
+        **PAY_LATER,
+        "services": ["DPR_ANALYSIS"],
+        "mode": "joining_now",
+    }
+    response = client.post(f"{BASE}/payment", json=payload, headers=AUTH)
+    assert response.status_code == 422
+    assert "already been paid" in response.json()["detail"]
+    assert not fields.called and not transfer.called
+
+
 def test_a_service_already_opted_cannot_be_paid_again(client, person, fields, transfer):
     person(GeoCheck="Opted", GeoCheck_Payment="Paid")
     payload = {**PAY_LATER, "services": ["GEO_CHECK", "DPR_ANALYSIS"]}

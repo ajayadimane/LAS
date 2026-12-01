@@ -404,7 +404,7 @@ class EnrolmentService:
     ) -> PaymentResponse:
         codes = list(dict.fromkeys(req.services))  # de-duplicated, in order
         services = [self._service(c) for c in codes]  # UnknownServiceError
-        if req.mode == "pay_later" and not (req.bd_consent and req.customer_consent):
+        if req.mode != "pay_now" and not (req.bd_consent and req.customer_consent):
             raise PaymentRequestError(
                 "Pay later needs the consent of both the BA and the customer."
             )
@@ -412,10 +412,17 @@ class EnrolmentService:
         details = self._check_details(services, req.details)
 
         values = await self._values(person_id, broker_id, ctx)
+        self._check_joining_now(req.mode, values)
         self._check_free(values, services)
         await self._check_rounds_paid(person_id, values, services)
         values = await self._save_details(person_id, values, details, ctx)
         return await self._settle(person_id, values, services, req.mode, ctx)
+
+    def _check_joining_now(self, mode: PaymentMode, values: Mapping[str, str]) -> None:
+        if mode == "joining_now" and not self._first_payment(values):
+            raise PaymentRequestError(
+                "The joining fee has already been paid: choose Pay now or Pay later."
+            )
 
     def _check_free(
         self, values: Mapping[str, str], services: list[ServiceConfig]
@@ -492,8 +499,11 @@ class EnrolmentService:
         s = self._settings
         codes = [x.code for x in services]
         priced = quote(services, mode, s, first_payment=self._first_payment(values))
+        # joining_now once the joining fee is paid is plain Pay later.
+        mode = priced.choice
         amount = priced.amount
         fields = [ServiceFields.of(x) for x in services]
+        # joining_now: the services themselves are paid later.
         mode_value = (
             s.payment_mode_pay_now if mode == "pay_now" else s.payment_mode_pay_later
         )
@@ -519,6 +529,8 @@ class EnrolmentService:
                 amount=amount,
                 joining_fee=priced.joining.total,
                 breakdown=PriceInfo.of(priced.total),
+                paid_now=priced.paid_now,
+                paid_later=priced.paid_later,
                 **extra,
             )
 
@@ -537,9 +549,10 @@ class EnrolmentService:
         claimed = await self._write(
             person_id, values, mark(s.payment_status_processing), ctx
         )
-        # Step 3: the transfer. A write: the client never retries it.
+        # Step 3: the transfer. A write: the client never retries it. For
+        # joining_now only the services: the BA has received the joining fee.
         try:
-            transfer = await self._transfer(amount, ctx)
+            transfer = await self._transfer(priced.paid_later, ctx)
         except VendorError as exc:
             if 400 <= exc.http_status < 500:
                 await self._release(person_id, values, fields, amount, exc, ctx)
@@ -623,7 +636,8 @@ class EnrolmentService:
         # Pay later: each service's full price with GST; the joining fee is
         # owed with the first service.
         amounts = {due_code(x, values): p.total for x, p in priced.services}
-        if priced.services and priced.joining.total:
+        # joining_now: the joining fee was paid now, so it is not owed.
+        if priced.services and priced.joining.total and not priced.paid_now:
             amounts[due_code(priced.services[0][0], values)] += priced.joining.total
         try:
             await asyncio.to_thread(
@@ -683,11 +697,12 @@ class EnrolmentService:
         s = self._settings
         codes = list(dict.fromkeys(req.services))
         services = [self._service(c) for c in codes]  # UnknownServiceError
-        if req.mode == "pay_later" and not req.customer_consent:
+        if req.mode != "pay_now" and not req.customer_consent:
             raise PaymentRequestError("Pay later needs your consent to pay later.")
         details = self._check_details(services, req.details)
 
         values = await self._values(person_id, None, ctx)
+        self._check_joining_now(req.mode, values)
         self._check_free(values, services)
         await self._check_rounds_paid(person_id, values, services)
         values = await self._save_details(person_id, values, details, ctx)
@@ -706,11 +721,11 @@ class EnrolmentService:
                 payment=payment,
             )
 
-        mode_value = (
-            s.payment_mode_pay_now
-            if req.mode == "pay_now"
-            else s.payment_mode_pay_later
-        )
+        mode_value = {
+            "pay_now": s.payment_mode_pay_now,
+            "pay_later": s.payment_mode_pay_later,
+            "joining_now": s.payment_mode_joining_now,
+        }[req.mode]
         changes: dict[str, str] = {}
         for f in (ServiceFields.of(x) for x in services):
             changes[f.status] = s.service_requested_value
@@ -743,12 +758,12 @@ class EnrolmentService:
             raise PaymentNotAllowedError(
                 f"{service.name} has no request waiting for authorization."
             )
+        stored = field_value(values.get(f.pay_mode))
         mode: PaymentMode = (
             "pay_later"
-            if same(
-                field_value(values.get(f.pay_mode)),
-                self._settings.payment_mode_pay_later,
-            )
+            if same(stored, self._settings.payment_mode_pay_later)
+            else "joining_now"
+            if same(stored, self._settings.payment_mode_joining_now)
             else "pay_now"
         )
         return service, values, mode
@@ -767,7 +782,7 @@ class EnrolmentService:
         transfer runs now. Pay now: the BD confirms the QR payment arrived.
         """
         service, values, mode = await self._requested(person_id, code, broker_id, ctx)
-        if mode == "pay_later" and not bd_consent:
+        if mode != "pay_now" and not bd_consent:
             raise PaymentRequestError(
                 "Authorizing pay later means standing guarantor: give your consent."
             )

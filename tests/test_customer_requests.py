@@ -187,6 +187,41 @@ def test_authorizing_pay_later_runs_the_transfer(client, person, fields, transfe
     assert response.json()["mode"] == "pay_later"
 
 
+def test_a_joining_now_request_waits_for_the_bd(client, person, fields, transfer):
+    response = client.post(
+        "/api/v1/customer/services/request",
+        json={
+            "services": ["GEO_CHECK"],
+            "mode": "joining_now",
+            "customer_consent": True,
+        },
+        headers=ME,
+    )
+    assert response.status_code == 200
+    assert response.json()["awaiting_bd"] is True
+    assert _written(fields)["GeoCheck_PayMode"] == "Joining fee now"
+    assert not transfer.called
+
+
+def test_authorizing_joining_now_transfers_only_the_services(
+    client, person, fields, transfer
+):
+    _set(person, GeoCheck="Awaiting BD", GeoCheck_PayMode="Joining fee now")
+
+    response = client.post(
+        f"{BD_BASE}/services/GEO_CHECK/authorize",
+        json={"bd_consent": True},
+        headers=BD_AUTH,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "joining_now"
+    assert (body["paid_now"], body["paid_later"]) == (348, 590)
+    assert json.loads(transfer.calls.last.request.read())["amount"] == 590
+    assert _written(fields, 0)["GeoCheck_PayMode"] == "Pay later"
+
+
 def test_a_refused_transfer_puts_the_request_back(client, vendor, person, fields):
     _set(person, GeoCheck="Awaiting BD", GeoCheck_PayMode="Pay later")
     vendor.put(TRANSFER).mock(

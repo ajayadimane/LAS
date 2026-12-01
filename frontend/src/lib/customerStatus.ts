@@ -34,7 +34,17 @@ const PAY: Record<string, Reading<PayBucket>> = {
   PAID: { label: "Paid", tone: "success", bucket: "paid" },
 };
 
-const MODE: Record<string, string> = { PAY_NOW: "Pay now", PAY_LATER: "Pay later" };
+/** A customer's request to pay the joining fee now and the services later
+ * (backend PAYMENT_MODE_JOINING_NOW, "Joining fee now"). */
+export const JOINING_NOW_LABEL = "Joining fee now, services later";
+
+const MODE: Record<string, string> = { PAY_NOW: "Pay now", PAY_LATER: "Pay later", JOINING_FEE_NOW: JOINING_NOW_LABEL };
+
+/** Pay later, or the joining-fee-now split: the BA stands guarantor for the services. */
+export const isGuaranteed = (raw: string | null) => {
+  const m = raw === null ? null : readPaymentMode(raw);
+  return m === "Pay later" || m === JOINING_NOW_LABEL;
+};
 
 /** "PAY_LATER" / "pay later" -> "Pay later" */
 const humanise = (raw: string) => {

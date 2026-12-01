@@ -460,6 +460,10 @@ class Settings(BaseSettings):
     payment_status_processing: str = "Processing"
     payment_mode_pay_now: str = "Pay now"
     payment_mode_pay_later: str = "Pay later"
+    # A customer's own request to pay the joining fee now and the services
+    # later, while it waits for the BA (user, 2026-12-01). Once paid, those
+    # services read Pay later.
+    payment_mode_joining_now: str = "Joining fee now"
     # Payment_Mode when a customer's services were paid in different ways.
     payment_mode_mixed: str = "Mixed"
     # A customer's own Pay later always needs their BD to authorize (stand
@@ -497,7 +501,7 @@ class Settings(BaseSettings):
     services: list[ServiceConfig] = Field(
         default_factory=lambda: [s.model_copy() for s in DEFAULT_SERVICES]
     )
-    joining_fee: int = 295
+    joining_fee: int = 250
     # Pricing (user, 2026-11-30). Fees above are before tax. GST is added to
     # every fee (joining fee included); Pay now gets a discount on the fee
     # before GST is worked out, Pay later pays the full amount. Each line is
