@@ -8,7 +8,7 @@ HTML-escaped: they came from untrusted mail.
 from html import escape
 from urllib.parse import quote
 
-from app.core.config import ServiceConfig, Settings
+from app.core.config import ServiceConfig, Settings, get_settings
 from app.services import pricing
 from app.services.intake.case_data import CaseData
 from app.services.intake.cases import subject_tag
@@ -112,12 +112,17 @@ def _list(items: list[str]) -> str:
     return "<ul>" + "".join(f"<li>{escape(i)}</li>" for i in items) + "</ul>"
 
 
+def _max_mb() -> str:
+    """The document size cap, for mail text ("15 MB")."""
+    return f"{get_settings().document_max_bytes / (1024 * 1024):g} MB"
+
+
 def _refused_lines(data: CaseData) -> list[str]:
     if not data.refused_files:
         return []
     return [
         "These files could not be accepted (please send them again as PDF, JPG or "
-        "PNG, at most 2 MB each): " + "; ".join(data.refused_files) + "."
+        f"PNG, at most {_max_mb()} each): " + "; ".join(data.refused_files) + "."
     ]
 
 
@@ -714,7 +719,7 @@ def customer_update(
     for title, items in (
         ("Documents uploaded", uploaded),
         ("Not uploaded", not_uploaded),
-        ("Could not be accepted (send PDF, JPG or PNG, at most 2 MB)", refused),
+        (f"Could not be accepted (send PDF, JPG or PNG, at most {_max_mb()})", refused),
     ):
         if items:
             lines += ["", f"{title}:", *[f"  - {d}" for d in items]]

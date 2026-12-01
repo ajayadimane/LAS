@@ -1,3 +1,4 @@
+import { analysisFailed } from "@/api/reportLock";
 import { ApiError } from "@/api/client";
 import type { ReportAnnexures, ReportSummary } from "@/api/services";
 import { Button } from "@/components/ui/Button";
@@ -68,6 +69,15 @@ export function ReportSummarySection({
     return <>{paymentDue}</>;
   }
 
+  if (analysisFailed(summaryError)) {
+    return (
+      <div className="mt-3 rounded-xl border border-warning-foreground/20 bg-warning/40 px-3 py-2.5 text-sm text-warning-foreground">
+        <p className="font-semibold">The analysis could not be completed.</p>
+        <p className="mt-0.5 text-xs">Upload the document again to retry. If it fails again, contact support.</p>
+      </div>
+    );
+  }
+
   if (summaryError?.status === 403) {
     return (
       <div className="mt-3">
@@ -103,24 +113,6 @@ export function ReportSummarySection({
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        <CountTile label="Must fix" value={summary.must_fix_count} tone="warning" />
-        <CountTile label="Should fix" value={summary.should_fix_count} tone="info" />
-        <CountTile label="Good to fix" value={summary.good_to_fix_count} tone="neutral" />
-      </div>
-
-      <div className="rounded-xl border p-3">
-        <p className="text-xs font-semibold text-muted-foreground">Financial overview</p>
-        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-          <Overview label="Project cost" money={fo.project_cost_total} />
-          <Overview label="Requested loan" money={fo.requested_loan} />
-          <Overview label="Promoter contribution" money={fo.promoter_contribution} />
-          <div>
-            <p className="text-xs text-muted-foreground">First repayment year DSCR</p>
-            <p className="font-semibold tabular-nums">
-              {firstYearDscr !== null ? firstYearDscr.toFixed(2) : "Not computable"}
-            </p>
-          </div>
       <div>
         <h4 className="font-bold">Correction Summary</h4>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -139,7 +131,7 @@ export function ReportSummarySection({
           <Overview icon="wallet" label="Project Cost" money={fo.project_cost_total} highlight />
           <Overview icon="banknote" label="Requested Loan" money={fo.requested_loan} highlight />
           <Overview icon="usercheck" label="Promoter Contribution" money={fo.promoter_contribution} />
-          <Tile icon="chart" label="Average DSCR" value={averageDscr !== null ? averageDscr.toFixed(2) : "Not computable"} muted={averageDscr === null} />
+          <Tile icon="chart" label="First Repayment Year DSCR" value={firstYearDscr !== null ? firstYearDscr.toFixed(2) : "Not computable"} muted={firstYearDscr === null} />
         </div>
       </div>
 

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from app.main import create_app
+from app.services.dpr_agentic.jobs import claim, finish, get_run, list_claimable
 from app.services.dues import due_status, record_dues, settle
 from tests.conftest import ack, bd_jwt
 from tests.test_bd import BY_PERSON_ID, REAL_PERSON
@@ -215,6 +216,35 @@ def test_the_revised_dpr_is_analysed_as_its_own_report(
             )
         ]
     assert refs[-1] == f"wallet-person-custom-field:{PID}:DPR_REANALYSIS"
+
+
+def test_a_failed_analysis_is_retried_by_uploading_the_same_dpr_again(
+    dpr_client, dpr_pg, person, fields
+):
+    """A FAILED run must not count as "analysed already" (customer
+    9963156659, 2026-12-01: the worker failed the run in 0.25 s and the same
+    file was then refused). The re-upload requeues the very same run."""
+    person(
+        **READY,
+        DPR_Reanalysis="Opted",
+        DPR_Reanalysis_Payment="Paid",
+        DPR_Reanalysis_PayMode="Pay now",
+        DPR_Reanalysis_Round="1",
+    )
+    url = f"{BASE}/services/DPR_REANALYSIS/document-with-analysis?filename=r.pdf"
+    first = dpr_client.put(url, content=REVISED, headers={**BD_AUTH, **PDF})
+    assert first.status_code == 202
+    run_id = first.json()["run_id"]
+    token = claim(dpr_pg, run_id)
+    finish(dpr_pg, run_id, token, success=False, error_code="RuntimeError")
+
+    again = dpr_client.put(url, content=REVISED, headers={**BD_AUTH, **PDF})
+
+    assert again.status_code == 202
+    assert again.json()["analysis_status"] == "QUEUED"
+    assert again.json()["run_id"] == run_id
+    assert get_run(dpr_pg, run_id)["status"] == "QUEUED"
+    assert list_claimable(dpr_pg) == [run_id]  # restaged, a worker can take it
 
 
 def test_an_owed_round_locks_its_report(dpr_client, dpr_pg, person):

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { formatsLabel, sizeLabel, useUploadLimits } from "@/lib/uploads";
 import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 
@@ -23,15 +24,20 @@ const MB = 1024 * 1024;
  * file fails at once with a reason instead of after the upload.
  */
 export function Dropzone({
-  onFile, busy, disabled, types = ["application/pdf", "image/jpeg", "image/png"], formats = "PDF, JPEG or PNG",
-  maxBytes = 2 * MB, title = "Drag & drop the document here", error,
+  onFile, busy, disabled, types: typesProp, formats: formatsProp,
+  maxBytes: maxBytesProp, title = "Drag & drop the document here", error,
 }: DropzoneProps) {
+  // Unless given, the limits are the server's (DOCUMENT_MAX_BYTES / DOCUMENT_ALLOWED_TYPES).
+  const limits = useUploadLimits();
+  const types = typesProp ?? limits.allowed_types;
+  const formats = formatsProp ?? formatsLabel(types);
+  const maxBytes = maxBytesProp ?? limits.max_bytes;
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const off = disabled || busy;
-  const maxLabel = `${Math.round(maxBytes / MB)} MB`;
+  const maxLabel = sizeLabel(maxBytes);
 
   const take = (file: File | undefined) => {
     if (input.current) input.current.value = "";

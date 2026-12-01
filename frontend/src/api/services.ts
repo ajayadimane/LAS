@@ -75,11 +75,19 @@ export interface CatalogService {
   follow_up: "reanalysis" | "correction" | null;
 }
 
+/** What a document upload may be (backend DOCUMENT_MAX_BYTES / DOCUMENT_ALLOWED_TYPES). */
+export interface UploadLimits {
+  max_bytes: number;
+  allowed_types: string[];
+}
+
 export interface Catalog {
   /** Before discount and GST. */
   joining_fee: number;
   joining_fee_prices: Prices;
   pricing: Pricing;
+  /** Optional: an older backend does not send it (lib/uploads.ts has the default). */
+  uploads?: UploadLimits;
   services: CatalogService[];
 }
 

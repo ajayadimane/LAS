@@ -199,7 +199,7 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   (pool -> `IntegraMain`, `pool_to_main`; never retried) -> `Paid` + `F_TxnId`.
   4xx releases the claim; 5xx/timeout leaves `Processing` and blocks payments
   (`PAYMENT_OUTCOME_UNKNOWN`). Documents: per service, once paid, until
-  approved; base64 JSON in `F_Doc`, 2 MB cap. **Every customer-list call
+  approved; base64 JSON in `F_Doc`, 15 MB cap (`DOCUMENT_MAX_BYTES`, user 2026-12-01; sent to the UI as `catalog.uploads`). **Every customer-list call
   returns all custom fields, documents included: move documents to object
   storage (e.g. MinIO) before many customers have them** (only
   `app/services/documents.py` changes). The ₹795 test

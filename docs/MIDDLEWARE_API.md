@@ -389,7 +389,7 @@ Nothing is charged; the service goes back to not opted.
 `PUT /api/v1/bd/customers/{person_id}/services/{code}/document?filename=project-report.pdf`
 
 **The body is the raw file, not JSON**, with its own `Content-Type`
-(`application/pdf`, `image/jpeg` or `image/png`), and at most 2 MB.
+(`application/pdf`, `image/jpeg` or `image/png`), and at most `DOCUMENT_MAX_BYTES` (15 MB).
 
 ```bash
 curl -X PUT "http://localhost:8000/api/v1/bd/customers/9000000903/services/DPR_ANALYSIS/document?filename=project-report.pdf" \

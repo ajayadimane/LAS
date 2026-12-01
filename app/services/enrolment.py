@@ -64,6 +64,7 @@ from app.schemas.enrolment import (
     ServiceDetailValue,
     ServiceRequest,
     ServiceRequestResponse,
+    UploadLimits,
 )
 from app.services.bd import BdService
 from app.services.custom_field import CustomFieldService
@@ -172,6 +173,10 @@ class EnrolmentService:
                 gst_label=st.gst_label,
                 pay_now_discount_percent=st.pay_now_discount_percent,
                 pay_now_discount_on_joining_fee=st.pay_now_discount_on_joining_fee,
+            ),
+            uploads=UploadLimits(
+                max_bytes=st.document_max_bytes,
+                allowed_types=list(st.document_allowed_types),
             ),
             services=[
                 CatalogService(

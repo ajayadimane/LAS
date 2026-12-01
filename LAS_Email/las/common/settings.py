@@ -117,8 +117,9 @@ class Settings(BaseSettings):
     # Attachment bytes are sent only for files Core LAS can store (its document limits);
     # anything else goes as metadata so Core can tell the BD. The total cap keeps one event under
     # Core's request limit (base64 adds a third).
-    core_intake_attachment_max_bytes: int = 2 * 1024 * 1024
-    core_intake_attachment_total_max_bytes: int = 10 * 1024 * 1024
+    core_intake_attachment_max_bytes: int = 15 * 1024 * 1024
+    # Base64 of 45 MB is 60 MB, under Core's INTAKE_MAX_REQUEST_BYTES (64 MB).
+    core_intake_attachment_total_max_bytes: int = 45 * 1024 * 1024
     core_intake_attachment_mimes: list[str] = Field(
         default_factory=lambda: ["application/pdf", "image/jpeg", "image/png"]
     )

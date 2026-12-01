@@ -528,9 +528,10 @@ class Settings(BaseSettings):
     # Documents are stored base64-encoded in the service's custom field (user
     # spec, 2026-10-27). The vendor's real limit on a field value is UNKNOWN -
     # ask user; this is our own cap. Base64 adds a third on top.
-    # 2 MB while documents live in vendor custom fields: every customer-list
-    # call returns them (user decision, 2026-10-27; see service_fields.py).
-    document_max_bytes: int = 2 * 1024 * 1024
+    # 15 MB (user, 2026-12-01; was 2 MB, then 5 MB). Documents still live in
+    # vendor custom fields and every customer-list call returns them, so large
+    # files make those calls heavy: move them to object storage (documents.py).
+    document_max_bytes: int = 15 * 1024 * 1024
     document_allowed_types: list[str] = Field(
         default_factory=lambda: ["application/pdf", "image/jpeg", "image/png"]
     )
@@ -552,7 +553,9 @@ class Settings(BaseSettings):
     # One request = one email. Attachments arrive base64-encoded inside the
     # JSON (no multipart dependency), and LAS_Email only includes the bytes of
     # files we can store (document_max_bytes / document_allowed_types).
-    intake_max_request_bytes: int = Field(default=16 * 1024 * 1024, ge=1024)
+    # Room for a few documents at DOCUMENT_MAX_BYTES each once base64-encoded
+    # (LAS_Email caps an event's attachments at 45 MB raw).
+    intake_max_request_bytes: int = Field(default=64 * 1024 * 1024, ge=1024)
     # LAS_Email walks at most 25 attachments per mail (attachment_max_count).
     intake_max_attachments: int = Field(default=25, ge=0, le=50)
     # Sender address (lower-case) -> BD id (= broker id). Only these senders'

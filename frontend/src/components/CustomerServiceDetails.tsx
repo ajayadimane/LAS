@@ -11,6 +11,7 @@ import { isGuaranteed, readPaymentMode } from "@/lib/customerStatus";
 import { inr } from "@/lib/format";
 import { gstText, paidMode } from "@/lib/pricing";
 import { serviceIcon } from "@/lib/serviceIcons";
+import { acceptAttr, fileProblem, formatsLabel, sizeLabel, useUploadLimits } from "@/lib/uploads";
 
 /**
  * Everything about one of the customer's own services in one place: what was
@@ -71,8 +72,14 @@ export function useServiceDocument(s: CustomerService) {
   const analysed = useUploadMyDocumentForAnalysis();
   const upload = s.analysed ? analysed : plain;
   const [opening, setOpening] = useState(false);
+  const limits = useUploadLimits();
   const onFile = (file: File | undefined) => {
     if (!file) return;
+    const problem = fileProblem(file, limits);
+    if (problem) {
+      toast(problem, "default");
+      return;
+    }
     if (!s.analysed) {
       plain.mutate({ code: s.code, file }, { onSuccess: () => toast(`${file.name} uploaded: sent for review`, "success") });
       return;
@@ -106,12 +113,13 @@ export function useServiceDocument(s: CustomerService) {
 
 export function UploadButton({ service, className, label = "Upload" }: { service: CustomerService; className?: string; label?: string }) {
   const { upload, onFile } = useServiceDocument(service);
+  const limits = useUploadLimits();
   return (
     <span className="inline-flex flex-col gap-1">
       <label className={cn("inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90",
         upload.isPending && "pointer-events-none opacity-60", className)}>
         <Icon name="upload" /> {upload.isPending ? "Uploading…" : label}
-        <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="sr-only" disabled={upload.isPending}
+        <input type="file" accept={acceptAttr(limits.allowed_types)} className="sr-only" disabled={upload.isPending}
           onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
       </label>
       {upload.isError && <span className="text-xs text-destructive">{upload.error.message}</span>}
@@ -342,6 +350,7 @@ function Documents({ s }: { s: CustomerService }) {
   const { opening, view } = useServiceDocument(s);
   const doc = s.document;
   const locked = !s.requested && !canUploadNow(s) && !!doc;
+  const limits = useUploadLimits();
   return (
     <Card title="Uploaded document" icon="file"
       action={locked ? <span className="flex items-center gap-1 text-xs text-muted-foreground"><Icon name="lock" className="h-3.5 w-3.5" /> Locked</span> : undefined}>
@@ -363,7 +372,7 @@ function Documents({ s }: { s: CustomerService }) {
           <p className="max-w-sm text-xs text-muted-foreground">
             {s.requested
               ? isPayLater(s) ? "Uploads open once your BA stands guarantor." : "Uploads open once your BA confirms your payment."
-              : "PDF, JPG or PNG, up to 2 MB."}
+              : `${formatsLabel(limits.allowed_types)}, up to ${sizeLabel(limits.max_bytes)}.`}
           </p>
         </div>
       )}

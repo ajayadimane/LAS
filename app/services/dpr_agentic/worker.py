@@ -7,7 +7,9 @@ backed by Core LAS/Wallet APIs. Never use LAS_Email as the DPR job executor.
 from __future__ import annotations
 
 import asyncio
+import traceback
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 from app.core.logging import get_logger
 
@@ -21,6 +23,39 @@ logger = get_logger(__name__)
 class LeaseLostError(RuntimeError):
     """The run's lease could no longer be renewed: another worker may own it
     now, so this one stopped working on it."""
+
+
+def _frame(frame: traceback.FrameSummary) -> str:
+    path = Path(frame.filename)
+    return f"{'/'.join(path.parts[-2:])}:{frame.lineno}:{frame.name}"
+
+
+def failure_origin(exc: BaseException, *, max_frames: int = 6) -> str:
+    """Where a run failed, safe to log: exception classes and code locations
+    only, never messages -- a message can carry page text or model output
+    (a pydantic error echoes its input), which must never reach the logs.
+
+    E.g. `RuntimeError@dpr_worker.py:131:load_input stack=worker.py:84:work
+    > dpr_worker.py:131:load_input`; a chained cause follows as
+    `<- InvalidToken@fernet.py:...`. Before this the log said only the class
+    name, so a bare RuntimeError could not be told apart (2026-12-01)."""
+    parts: list[str] = []
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    first = True
+    while current is not None and id(current) not in seen and len(parts) < 4:
+        seen.add(id(current))
+        frames = traceback.extract_tb(current.__traceback__)
+        where = f"@{_frame(frames[-1])}" if frames else ""
+        part = f"{type(current).__name__}{where}"
+        if first and frames:
+            part += " stack=" + " > ".join(_frame(f) for f in frames[-max_frames:])
+        parts.append(part)
+        first = False
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )
+    return " <- ".join(parts)
 
 
 async def _heartbeat(

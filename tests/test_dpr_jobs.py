@@ -13,6 +13,10 @@ from cryptography.fernet import Fernet
 from sqlalchemy import text
 
 from app.services.documents import StoredFile
+from app.services.dpr_agentic.branch_status import (
+    init_branches,
+    mark_report_completed,
+)
 from app.services.dpr_agentic.jobs import (
     claim,
     fail_stuck_run,
@@ -28,6 +32,7 @@ from app.services.dpr_agentic.jobs import (
     submit_capped,
 )
 from app.services.dpr_agentic.upload_staging import stage_upload
+from app.services.dpr_agentic.worker import failure_origin
 
 KEY = Fernet.generate_key()
 
@@ -515,3 +520,99 @@ def test_record_token_usage_adds_every_attempt_together(dpr_pg):
             {"id": run_id},
         ).scalar_one()
     assert by_role == {"finance": {"calls": 4, "cost_usd": "0.015"}}
+
+
+# --- the report branch follows a failed run (2026-12-01) -------------------------
+
+
+def _report_status(engine, run_id: str) -> str:
+    with engine.connect() as conn:
+        return conn.execute(
+            text(
+                "SELECT report_status FROM dpr_analysis_branch_status WHERE run_id=:id"
+            ),
+            {"id": run_id},
+        ).scalar_one()
+
+
+def _submit_with_branch(engine):
+    run_id, _ = _submit(engine)
+    init_branches(engine, run_id)
+    return run_id
+
+
+def test_finish_failure_marks_the_report_branch_failed(dpr_pg):
+    """A failed run used to leave its report branch QUEUED, so the report gate
+    still read "in progress" for a run that was over."""
+    run_id = _submit_with_branch(dpr_pg)
+    token = claim(dpr_pg, run_id)
+    finish(dpr_pg, run_id, token, success=False, error_code="RuntimeError")
+    assert _report_status(dpr_pg, run_id) == "FAILED"
+
+
+def test_finish_success_leaves_the_report_branch_to_the_artifact_writer(dpr_pg):
+    run_id = _submit_with_branch(dpr_pg)
+    token = claim(dpr_pg, run_id)
+    finish(dpr_pg, run_id, token, success=True, artifact_ref="report-1")
+    assert _report_status(dpr_pg, run_id) == "QUEUED"
+
+
+def test_fail_stuck_run_marks_the_report_branch_failed(dpr_pg):
+    run_id = _submit_with_branch(dpr_pg)
+    fail_stuck_run(dpr_pg, run_id, "AttributeError")
+    assert _report_status(dpr_pg, run_id) == "FAILED"
+
+
+def test_reap_exhausted_marks_the_report_branch_failed(dpr_pg):
+    run_id = _submit_with_branch(dpr_pg)
+    for _ in range(4):
+        claim(dpr_pg, run_id, lease_seconds=900)
+        _expire(dpr_pg, run_id)
+    reap_exhausted(dpr_pg)
+    assert _report_status(dpr_pg, run_id) == "FAILED"
+
+
+def test_requeue_failed_puts_the_report_branch_back_in_the_queue(dpr_pg):
+    run_id = _submit_with_branch(dpr_pg)
+    token = claim(dpr_pg, run_id)
+    finish(dpr_pg, run_id, token, success=False, error_code="RuntimeError")
+    assert requeue_failed(dpr_pg, run_id) is True
+    assert _report_status(dpr_pg, run_id) == "QUEUED"
+
+
+def test_a_failure_never_overwrites_a_completed_report_branch(dpr_pg):
+    run_id = _submit_with_branch(dpr_pg)
+    token = claim(dpr_pg, run_id)
+    mark_report_completed(dpr_pg, run_id, run_id)
+    finish(dpr_pg, run_id, token, success=False, error_code="RuntimeError")
+    assert _report_status(dpr_pg, run_id) == "COMPLETED"
+
+
+# --- failure_origin: where a run failed, never what it said ---------------------
+
+
+def _raise_here():
+    raise RuntimeError("SECRET page text that must never be logged")
+
+
+def test_failure_origin_names_the_raise_site_but_not_the_message():
+    try:
+        _raise_here()
+    except RuntimeError as exc:
+        origin = failure_origin(exc)
+    assert origin.startswith("RuntimeError@tests/test_dpr_jobs.py:")
+    assert ":_raise_here" in origin
+    assert "SECRET" not in origin
+
+
+def test_failure_origin_follows_the_cause_chain():
+    try:
+        try:
+            _raise_here()
+        except RuntimeError as inner:
+            raise ValueError("also SECRET") from inner
+    except ValueError as exc:
+        origin = failure_origin(exc)
+    assert origin.startswith("ValueError@")
+    assert " <- RuntimeError@tests/test_dpr_jobs.py:" in origin
+    assert "SECRET" not in origin

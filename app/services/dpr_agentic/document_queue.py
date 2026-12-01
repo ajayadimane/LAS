@@ -36,6 +36,9 @@ def _project_context(svc, values: dict[str, str]) -> dict[str, str]:
 
 
 def _analysed_before(engine, refs: list[str], sha: str) -> bool:
+    """This exact file was analysed (or is being analysed) under the service
+    or its parent. A FAILED run does not count: uploading the same file again
+    is the retry, and queue_analysis requeues that run (requeue_failed)."""
     from sqlalchemy import text
 
     with engine.connect() as conn:
@@ -43,7 +46,8 @@ def _analysed_before(engine, refs: list[str], sha: str) -> bool:
             conn.execute(
                 text(
                     "SELECT 1 FROM dpr_analysis_runs WHERE source_reference = "
-                    "ANY(:refs) AND document_sha256 = :sha"
+                    "ANY(:refs) AND document_sha256 = :sha "
+                    "AND status <> 'FAILED'"
                 ),
                 {"refs": refs, "sha": sha},
             ).first()
