@@ -7,7 +7,7 @@ import {
   useMyServiceReportSummary,
 } from "@/api/customer";
 import { ApiError } from "@/api/client";
-import type { CustomerService } from "@/api/services";
+import { dueCode, type CustomerService } from "@/api/services";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { ReportPaymentDue } from "@/components/ReportPaymentDue";
 import { ReportSummarySection } from "@/components/ReportSummarySection";
@@ -32,7 +32,8 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
   const [showAnnexures, setShowAnnexures] = useState(false);
   const annexures = useMyServiceReportAnnexures(service.code, enabled && showAnnexures);
   const dues = useMyDues();
-  const owed = dues.data?.dues.find((d) => d.code === service.code)?.amount ?? null;
+  // A follow-up's round (DPR Reanalysis) is owed under its own code.
+  const owed = dues.data?.dues.find((d) => d.code === dueCode(service))?.amount ?? null;
   if (!enabled) return null;
 
   return (
@@ -81,13 +82,14 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
                 <UpiQr text={upiLink(UPI_ID, owed, `LAS ${service.name} report`)} size={140} />
                 <div className="text-xs text-muted-foreground">
                   <p>Scan with any UPI app. Pay to {UPI_ID}.</p>
-                  <p className="mt-1">Once your BD confirms they have received it, the report opens here automatically.</p>
+                  <p className="mt-1">Once your BA confirms they have received it, the report opens here automatically.</p>
                 </div>
               </div>
             )}
           </ReportPaymentDue>
         }
       />
+
     </div>
   );
 }

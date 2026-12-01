@@ -55,9 +55,26 @@ def test_the_catalogue_says_what_dpr_analysis_asks_for(client):
     services = {s["code"]: s for s in client.get("/api/v1/services").json()["services"]}
 
     assert services["DPR_ANALYSIS"]["details"] == [
-        {"key": "bank_name", "label": "Bank name", "max_length": 100},
-        {"key": "project_name", "label": "Project name", "max_length": 100},
+        {
+            "key": "bank_name",
+            "label": "Bank name",
+            "max_length": 100,
+            "question": "Please enter the name of the bank you want to apply to",
+            "placeholder": "e.g. State Bank of India",
+            "hint": "Write the bank's full name. We check the DPR against this "
+            "bank's loan rules.",
+        },
+        {
+            "key": "project_name",
+            "label": "Project name",
+            "max_length": 100,
+            "question": "Please enter the name of your project",
+            "placeholder": "e.g. Sri Lakshmi Dairy Farm",
+            "hint": "As written in the DPR, or the name you call your project "
+            "or business.",
+        },
     ]
+    assert services["DPR_ANALYSIS"]["details_title"] == "About the loan application"
     assert services["GEO_CHECK"]["details"] == []
     # The vendor field ids are ours to know, not the dashboard's.
     assert "BankName" not in json.dumps(services)

@@ -12,16 +12,21 @@ interface SectionCardProps {
   aside?: ReactNode;
   /** Grey strip at the bottom: "+ Add services", form buttons. */
   footer?: ReactNode;
+  /** "emphasis": a tinted header band with a strong divider, so the header
+   * stands apart from the cards inside (Services & Payments sections). */
+  tone?: "default" | "emphasis";
   className?: string;
   bodyClassName?: string;
   id?: string;
   children?: ReactNode;
 }
 
-export function SectionCard({ title, subtitle, step, icon, aside, footer, className, bodyClassName, id, children }: SectionCardProps) {
+export function SectionCard({ title, subtitle, step, icon, aside, footer, tone = "default", className, bodyClassName, id, children }: SectionCardProps) {
+  const emphasis = tone === "emphasis";
   return (
-    <section id={id} className={cn("overflow-hidden rounded-2xl border bg-card shadow-card", className)}>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-5 sm:px-7">
+    <section id={id} className={cn("overflow-hidden rounded-2xl border bg-card shadow-card", emphasis && "border-primary/25", className)}>
+      <div className={cn("flex flex-wrap items-start justify-between gap-3 px-5 py-5 sm:px-7",
+        emphasis ? "border-b-2 border-primary/20 bg-gradient-to-r from-accent to-accent/30" : "border-b")}>
         <div className="flex min-w-0 items-start gap-3">
           {step !== undefined && (
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success text-sm font-bold text-accent-foreground">

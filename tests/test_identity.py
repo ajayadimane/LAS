@@ -123,7 +123,7 @@ def test_an_account_that_is_neither_bd_nor_customer_is_refused(client, vendor, c
     assert response.status_code == 403
     error = response.json()["error"]
     assert error["code"] == "NOT_A_DASHBOARD_USER"
-    assert "BD or a customer" in error["message"]
+    assert "BA or a customer" in error["message"]
     assert "access_token" not in response.text
 
 

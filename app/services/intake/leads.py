@@ -150,12 +150,12 @@ def admin_mail(to: str, sender: str, fields: LeadFields) -> Mail:
     ]
     text_body = "\n".join(
         [
-            "A person who is not a registered BD asked to be connected with a "
+            "A person who is not a registered BA asked to be connected with a "
             "Business Associate Executive. They agreed to be contacted.",
             "",
             *(f"{k}: {v}" for k, v in rows),
             "",
-            "Please route this to a BD for the district.",
+            "Please route this to a BA for the district.",
             "",
             _FOOTER,
         ]
@@ -167,9 +167,9 @@ def admin_mail(to: str, sender: str, fields: LeadFields) -> Mail:
     )
     html = (
         '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2937">'
-        "<p>A person who is not a registered BD asked to be connected with a "
+        "<p>A person who is not a registered BA asked to be connected with a "
         "Business Associate Executive. They agreed to be contacted.</p>"
-        f"<table>{table}</table><p>Please route this to a BD for the district.</p>"
+        f"<table>{table}</table><p>Please route this to a BA for the district.</p>"
         f'<p style="color:#6b7280;font-size:12px">{_FOOTER}</p></div>'
     )
     return Mail(

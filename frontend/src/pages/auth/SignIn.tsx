@@ -104,14 +104,14 @@ export default function SignIn() {
           )}
 
           <Button type="submit" size="lg" disabled={login.isPending} className="mt-5 w-full font-bold">
-            {login.isPending ? "Signing in…" : <>Sign in as {role === "customer" ? "Customer" : "BD"} <Icon name="right" /></>}
+            {login.isPending ? "Signing in…" : <>Sign in as {role === "customer" ? "Customer" : "BA"} <Icon name="right" /></>}
           </Button>
         </form>
 
         {role === "customer" && (
           <div className="mt-5 flex items-start gap-2.5 rounded-xl bg-accent px-4 py-3 text-xs text-accent-foreground">
             <Icon name="info" className="mt-px h-4 w-4 shrink-0" />
-            New customer? Your BD creates your account and sends your login details by SMS.
+            New customer? Your BA creates your account and sends your login details by SMS.
           </div>
         )}
       </div>

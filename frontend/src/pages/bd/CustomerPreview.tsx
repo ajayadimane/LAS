@@ -2,12 +2,13 @@ import { useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useBdCustomer } from "@/api/bd";
 import { ApiError } from "@/api/client";
-import { useCustomerServices } from "@/api/services";
+import { mainServices, useCustomerServices } from "@/api/services";
 import { useSession } from "@/auth/AuthContext";
 import { AnalysisReportCard } from "@/components/AnalysisReport";
 import { PaymentsTable, usePayments } from "@/components/PaymentsTable";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Notice } from "@/components/ui/Notice";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionCard } from "@/components/ui/SectionCard";
@@ -47,6 +48,8 @@ export default function CustomerPreview() {
   const customer = query.data;
   const [editing, setEditing] = useState(false);
   const payments = useCustomerServices(session.userId, customer?.person_id ?? null);
+  // DPR Reanalysis / Correction the customer asked for, waiting for this BD.
+  const waiting = payments.data?.services.filter((sv) => sv.parent && sv.requested) ?? [];
   const { totalPaid } = usePayments(payments.data);
   const notFound = query.error instanceof ApiError && query.error.status === 404;
 
@@ -78,8 +81,11 @@ export default function CustomerPreview() {
   const docs = readDocsColumn(customer.doc_status, customer.services);
   const n = customer.services.length;
 
-  const paid = payments.data?.services.filter((sv) => sv.opted) ?? [];
+  // The steps track the customer's own services; report follow-ups come after.
+  const paid = mainServices(payments.data?.services ?? []).filter((sv) => sv.opted);
   const withDocs = paid.filter((sv) => sv.document);
+  // Every report, a DPR Reanalysis's included (a correction's document is the corrected DPR).
+  const reports = (payments.data?.services ?? []).filter((sv) => sv.opted && sv.document && sv.follow_up !== "correction");
   // Real progress, not where the BD is looking: details are always done once registered.
   const completed = paid.length === 0 ? 1 : withDocs.length === 0 ? 2 : 3;
 
@@ -108,6 +114,15 @@ export default function CustomerPreview() {
       {/* Every step of an existing customer can be opened; empty ones say what is missing. */}
       <Stepper className="mt-6" steps={STEPS} current={step} completed={completed} reachable={STEPS.length} onSelect={go} />
 
+      {step !== 2 && waiting.length > 0 && (
+        <Notice tone="warning" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <span>The customer asked for {waiting.map((o) => o.name).join(" and ")}: authorize or decline it under Services &amp; Payments.</span>
+          <Button size="sm" variant="outline" className="rounded-lg" onClick={() => go(2)}>
+            Review <Icon name="right" className="h-3.5 w-3.5" />
+          </Button>
+        </Notice>
+      )}
+
       {step === 1 && (
         <SectionCard className="mt-6" step={1} title="Customer details" subtitle="Personal identification and residential address."
           aside={
@@ -134,7 +149,7 @@ export default function CustomerPreview() {
             <ServicesPayment bdId={session.userId} personId={customer.person_id} step={2} startAdding={params.get("edit") === "1"}
               onGoToUploads={() => go(3)} />
           </div>
-          <SectionCard className="mt-6" icon="receipt" title="Payment Overview"
+          <SectionCard className="mt-6" tone="emphasis" icon="receipt" title="Payment Overview"
             subtitle="View payment status, transaction details and service-wise payment history.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <KpiCard label="Payment Status" tone={pay.bucket === "paid" ? "success" : pay.bucket === "pending" ? "warning" : "plain"} icon="checkcircle" value={<span className="text-2xl">{pay.label}</span>}
@@ -170,10 +185,10 @@ export default function CustomerPreview() {
 
       {step === 4 && customer.person_id && (
         <div className="mt-6 space-y-5">
-          {withDocs.length === 0 ? (
+          {reports.length === 0 ? (
             <SectionCard step={4} title="Analysis" subtitle="Reports appear here once a document has been uploaded for a paid service." />
           ) : (
-            withDocs.map((sv) => <AnalysisReportCard key={sv.code} bdId={session.userId} personId={customer.person_id!} service={sv} />)
+            reports.map((sv) => <AnalysisReportCard key={sv.code} bdId={session.userId} personId={customer.person_id!} service={sv} />)
           )}
         </div>
       )}

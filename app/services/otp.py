@@ -252,7 +252,7 @@ class OtpService:
         the caller's token, which is what proves the token is real."""
         if req.purpose == "register":
             if role != "bd":
-                raise AppError(403, "BD_ONLY", "Only a BD can register a customer.")
+                raise AppError(403, "BD_ONLY", "Only a BA can register a customer.")
             if not _MOBILE.fullmatch(person_id):
                 raise AppError(
                     422,

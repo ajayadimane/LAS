@@ -93,6 +93,7 @@
   .toast { animation: toast-in .2s ease-out; }
   .dialog { animation: pop .16s ease-out; max-height: calc(100% - 2rem); overflow-y: auto; }
   .drawer { animation: slide .18s ease-out; padding-top: env(safe-area-inset-top, 0px); }
+  .sheet { animation: sheet-in .22s cubic-bezier(.2, .8, .2, 1); padding-top: env(safe-area-inset-top, 0px); }
   /* A call to action that pops in on load, then floats gently; springs on hover / press.
      The float moves `translate`, so it composes with the hover `transform`. */
   .btn.cta-pop {
@@ -108,11 +109,12 @@
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes pop { from { opacity: 0; transform: scale(.97); } }
 @keyframes slide { from { transform: translateX(-100%); } }
+@keyframes sheet-in { from { transform: translateX(100%); } }
 @keyframes cta-pop { from { opacity: 0; transform: scale(.6); } }
 @keyframes cta-float { 50% { translate: 0 -6px; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast, .dialog, .drawer, .btn.cta-pop { animation: none; }
+  .toast, .dialog, .drawer, .sheet, .btn.cta-pop { animation: none; }
   .cta-pop:hover:not(:disabled), .cta-pop:active:not(:disabled) { transform: none; }
   * { transition: none !important; }
 }

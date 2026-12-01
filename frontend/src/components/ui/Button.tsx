@@ -15,6 +15,8 @@ const sizes = {
   sm: "h-9 px-3 text-sm",
   /** Page-level call to action, with the soft primary shadow. */
   lg: "h-12 px-6 text-sm rounded-xl shadow-cta",
+  /** The dashboard's headline action. */
+  xl: "h-14 px-8 text-base rounded-xl shadow-cta",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

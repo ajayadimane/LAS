@@ -85,6 +85,19 @@ def wanted(settings) -> list[CreateCustomFieldRequest]:
                     search_scope="NA",
                 )
             )
+        # A repeatable follow-up's round counter (DPR Reanalysis, DPR Correction).
+        if service.round_field_id:
+            out.append(
+                CreateCustomFieldRequest(
+                    custom_field_id=service.round_field_id,
+                    custom_field_name=service.round_field_id,
+                    custom_field_description=f"LAS {service.name} round",
+                    custom_field_data_type="Text",
+                    is_searchable=False,
+                    is_unique=False,
+                    search_scope="NA",
+                )
+            )
         # What the customer tells us when choosing it, e.g. BankName.
         for detail in service.details:
             out.append(

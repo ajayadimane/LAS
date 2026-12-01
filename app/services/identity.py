@@ -64,7 +64,7 @@ class IdentityService:
             raise AppError(
                 403,
                 "NOT_A_DASHBOARD_USER",
-                "This account is not set up as a BD or a customer, so it cannot "
+                "This account is not set up as a BA or a customer, so it cannot "
                 "sign in here. Please contact support.",
             )
         expires_at = int_claim(read_claims(token), "exp")

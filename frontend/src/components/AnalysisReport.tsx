@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError } from "@/api/client";
 import {
+  dueCode,
   reportPdfPath,
   useConfirmCustomerPaid,
   useCustomerDues,
@@ -37,7 +38,8 @@ export function AnalysisReportCard({ bdId, personId, service }: { bdId: string; 
   const annexures = useServiceReportAnnexures(bdId, personId, service.code, enabled && showAnnexures);
   const dues = useCustomerDues(bdId, personId);
   const confirm = useConfirmCustomerPaid(bdId, personId);
-  const owed = dues.data?.dues.find((d) => d.code === service.code)?.amount ?? null;
+  // A follow-up's round (DPR Reanalysis) is owed under its own code.
+  const owed = dues.data?.dues.find((d) => d.code === dueCode(service))?.amount ?? null;
   if (!enabled) return null;
 
   return (
@@ -89,13 +91,14 @@ export function AnalysisReportCard({ bdId, personId, service }: { bdId: string; 
               You stood guarantor for this payment. Neither you nor the customer can open the report until the
               customer pays you and you confirm it here.
             </p>
-            <Button className="mt-2" size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate([service.code])}>
+            <Button className="mt-2" size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate([dueCode(service)])}>
               {confirm.isPending ? "Confirming…" : "Customer has paid"}
             </Button>
             {confirm.isError && <p className="mt-2 text-xs text-destructive">Could not record the payment. Please try again.</p>}
           </ReportPaymentDue>
         }
       />
+
     </div>
   );
 }

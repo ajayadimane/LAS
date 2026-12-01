@@ -5,6 +5,8 @@ export const paths = {
   customerDashboard: "/customer",
   customerBilling: "/customer/billing",
   bdDashboard: "/bd",
+  bdCustomers: "/bd/customers",
+  bdBilling: "/bd/billing",
   bdAddCustomer: "/bd/customers/new",
   bdCustomer: (id = ":id") => `/bd/customers/${id}`,
 } as const;

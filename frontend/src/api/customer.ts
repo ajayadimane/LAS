@@ -6,8 +6,9 @@ import type {
   AnalysisReport,
   CustomerServices,
   DocumentUploadResponse,
+  DocumentWithAnalysisResponse,
   Dues,
-  PaymentMode,
+  PaymentChoice,
   PaymentResponse,
   ReportAnnexures,
   ReportSummary,
@@ -18,7 +19,7 @@ import type {
 
 export interface ServiceRequestInput {
   services: string[];
-  mode: PaymentMode;
+  mode: PaymentChoice;
   /** Pay later: "I promise to pay these service charges". */
   customer_consent?: boolean;
   /** Required for every chosen service with details. */
@@ -27,7 +28,7 @@ export interface ServiceRequestInput {
 
 export interface ServiceRequestResponse {
   person_id: string;
-  mode: PaymentMode;
+  mode: PaymentChoice;
   services: string[];
   amount: number;
   /** True: nothing is charged until the BD authorizes. */
@@ -65,6 +66,19 @@ export const useRequestServices = () => {
   return useMutation({
     mutationFn: (input: ServiceRequestInput) => api.post<ServiceRequestResponse>("customer/services/request", input),
     onSettled: () => queryClient.invalidateQueries({ queryKey: myServicesKey }),
+  });
+};
+
+/** Upload and queue its DPR analysis (DPR Reanalysis' revised DPR). */
+export const useUploadMyDocumentForAnalysis = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ code, file }: { code: string; file: File }) =>
+      api.put<DocumentWithAnalysisResponse>(
+        `customer/services/${encodeURIComponent(code)}/document-with-analysis?filename=${encodeURIComponent(file.name)}`,
+        file,
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["customer"] }),
   });
 };
 

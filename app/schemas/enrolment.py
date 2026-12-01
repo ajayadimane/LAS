@@ -6,12 +6,15 @@ see app/services/enrolment.py.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.common import VendorAck
 from app.schemas.document import FileInfo
 
-PaymentMode = Literal["pay_now", "pay_later"]
+# pay_now: everything by QR now. pay_later: everything from the pool, the
+# customer repays. joining_now (first payment only): the joining fee by QR
+# now, the services from the pool.
+PaymentMode = Literal["pay_now", "pay_later", "joining_now"]
 
 # Per chosen service code, its details by key:
 # {"DPR_ANALYSIS": {"bank_name": "SBI", "project_name": "Dairy unit"}}
@@ -27,8 +30,20 @@ class ServiceDetailInfo(BaseModel):
     """A detail a service asks for when it is chosen."""
 
     key: str = Field(examples=["bank_name"])
-    label: str = Field(examples=["Bank name"])
+    label: str = Field(examples=["Bank name"], description="Short, for summaries.")
     max_length: int
+    question: str = Field(
+        default="",
+        description="What the form asks; the label when none is configured.",
+    )
+    placeholder: str = Field(default="", examples=["e.g. State Bank of India"])
+    hint: str = Field(default="", description="One line of help under the field.")
+
+    @model_validator(mode="after")
+    def _question_defaults_to_label(self) -> "ServiceDetailInfo":
+        if not self.question:
+            self.question = self.label
+        return self
 
 
 class ServiceDetailValue(BaseModel):
@@ -37,10 +52,45 @@ class ServiceDetailValue(BaseModel):
     value: str | None = Field(description="null: not given yet.")
 
 
+class PriceInfo(BaseModel):
+    """One fee, priced (app/services/pricing.py). Whole rupees:
+    `fee - discount + gst = total`."""
+
+    fee: int = Field(description="Before discount and tax.")
+    discount: int = Field(description="Pay now discount; 0 for Pay later.")
+    taxable: int = Field(description="fee - discount.")
+    gst: int = Field(description="GST on the taxable amount.")
+    total: int = Field(description="What is charged.")
+
+    @classmethod
+    def of(cls, p) -> "PriceInfo":
+        return cls(
+            fee=p.fee, discount=p.discount, taxable=p.taxable, gst=p.gst, total=p.total
+        )
+
+
+class Prices(BaseModel):
+    """The same fee, priced for each payment mode."""
+
+    pay_now: PriceInfo
+    pay_later: PriceInfo
+
+
+class Pricing(BaseModel):
+    """The rates behind every `PriceInfo` (config: GST_PERCENT,
+    PAY_NOW_DISCOUNT_PERCENT, PAY_NOW_DISCOUNT_ON_JOINING_FEE)."""
+
+    gst_percent: float
+    gst_label: str = Field(examples=["GST"])
+    pay_now_discount_percent: float
+    pay_now_discount_on_joining_fee: bool
+
+
 class CatalogService(BaseModel):
     code: str = Field(examples=["GEO_CHECK"])
     name: str
-    fee: int = Field(description="Whole rupees.")
+    fee: int = Field(description="Whole rupees, before discount and GST.")
+    prices: Prices
     description: str
     external: bool = Field(
         description="Paid and documented on a partner portal, not here."
@@ -51,12 +101,25 @@ class CatalogService(BaseModel):
         description="Asked for when the service is chosen; send with the "
         "payment or request.",
     )
+    details_title: str = Field(default="", description="Heading above `details`.")
+    details_intro: str = Field(default="", description="Context under the heading.")
+    parent: str | None = Field(
+        default=None,
+        description="A follow-up to this service's ready report (DPR "
+        "Reanalysis, DPR Correction): offered only once its report is ready, "
+        "never in the normal service list.",
+    )
+    follow_up: Literal["reanalysis", "correction"] | None = None
 
 
 class Catalog(BaseModel):
     """The services the dashboard sells. From our config, not the vendor."""
 
-    joining_fee: int = Field(description="One-time fee, whole rupees.")
+    joining_fee: int = Field(
+        description="One-time fee, whole rupees, before discount and GST."
+    )
+    joining_fee_prices: Prices
+    pricing: Pricing
     services: list[CatalogService]
 
 
@@ -66,7 +129,8 @@ class CustomerService(BaseModel):
 
     code: str
     name: str
-    fee: int
+    fee: int = Field(description="Before discount and GST.")
+    prices: Prices
     opted: bool
     requested: bool = Field(
         default=False,
@@ -88,6 +152,24 @@ class CustomerService(BaseModel):
     )
     details: list[ServiceDetailValue] = Field(
         default_factory=list, description="What was given when it was chosen."
+    )
+    parent: str | None = Field(
+        default=None,
+        description="A follow-up to this service's ready report (DPR "
+        "Reanalysis, DPR Correction): offered only once its report is ready, "
+        "never in the normal service list.",
+    )
+    follow_up: Literal["reanalysis", "correction"] | None = None
+    analysed: bool = Field(
+        default=False,
+        description="Its document is analysed into a report (DPR Analysis, DPR "
+        "Reanalysis): upload it with `document-with-analysis` so the analysis "
+        "is queued at once.",
+    )
+    round: int | None = Field(
+        default=None,
+        description="Repeatable follow-ups: the latest order (1, 2, ...); the "
+        "other fields describe it. Its due code is `<code>#<round>`.",
     )
 
 
@@ -125,12 +207,15 @@ class PaymentRequest(BaseModel):
         "services are paid there and are rejected here.",
         examples=[["DPR_ANALYSIS", "GEO_CHECK"]],
     )
-    mode: PaymentMode
+    mode: PaymentMode = Field(
+        description="joining_now is allowed on the first payment only."
+    )
     bd_consent: bool = Field(
-        default=False, description="Pay later only: the BD agrees."
+        default=False, description="Pay later and joining_now: the BA agrees."
     )
     customer_consent: bool = Field(
-        default=False, description="Pay later only: the customer agrees."
+        default=False,
+        description="Pay later and joining_now: the customer agrees.",
     )
     details: ServiceDetails = Field(
         default_factory=dict,
@@ -144,11 +229,20 @@ class PaymentResponse(BaseModel):
     mode: PaymentMode
     services: list[str]
     amount: int = Field(
-        description="Whole rupees: the services, plus the joining fee on the "
-        "first payment only."
+        description="Whole rupees charged, GST included: the services, plus "
+        "the joining fee on the first payment only, less any Pay now discount."
     )
     joining_fee: int = Field(
-        description="The part of `amount` that is the joining fee."
+        description="The part of `amount` that is the joining fee (with GST)."
+    )
+    breakdown: PriceInfo = Field(description="`amount`, broken down.")
+    paid_now: int = Field(
+        default=0, description="The part of `amount` collected by QR now."
+    )
+    paid_later: int = Field(
+        default=0,
+        description="The part of `amount` paid from the pool; the customer "
+        "repays it later.",
     )
     payment_status: str = Field(description="As written to Payment_Status.")
     transfer: VendorAck | None = Field(
@@ -180,9 +274,10 @@ class ServiceRequestResponse(BaseModel):
     mode: PaymentMode
     services: list[str]
     amount: int = Field(
-        description="Whole rupees, as it stands now (joining fee included if "
-        "nothing has been paid yet)."
+        description="Whole rupees with GST and any Pay now discount, as it "
+        "stands now (joining fee included if nothing has been paid yet)."
     )
+    breakdown: PriceInfo = Field(description="`amount`, broken down.")
     awaiting_bd: bool = Field(
         description="True: the BD must authorize before anything is charged."
     )
@@ -209,7 +304,7 @@ class DocumentUploadResponse(BaseModel):
 class DueItem(BaseModel):
     code: str
     name: str
-    amount: int = Field(description="Whole rupees owed for this service.")
+    amount: int = Field(description="Whole rupees owed for this service, GST included.")
 
 
 class DuesResponse(BaseModel):

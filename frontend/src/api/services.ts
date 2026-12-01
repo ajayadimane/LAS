@@ -6,8 +6,15 @@ import type { VendorAck } from "./bd";
 /** Something a service asks for when chosen, e.g. DPR Analysis: bank name, project name. */
 export interface ServiceDetailInfo {
   key: string;
+  /** Short, for summaries ("Bank name"). */
   label: string;
   max_length: number;
+  /** What the form asks. */
+  question: string;
+  /** An example inside the empty field. */
+  placeholder: string;
+  /** One line of help under the field. */
+  hint: string;
 }
 
 /** A detail as stored for one customer; null = not given yet. */
@@ -20,21 +27,59 @@ export interface ServiceDetailValue {
 /** Per chosen service code, its details by key. */
 export type ServiceDetails = Record<string, Record<string, string>>;
 
+/** One fee, priced (app/services/pricing.py). Whole rupees: fee - discount + gst = total. */
+export interface PriceInfo {
+  /** Before discount and tax. */
+  fee: number;
+  /** Pay now discount; 0 for Pay later. */
+  discount: number;
+  taxable: number;
+  gst: number;
+  /** What is charged. */
+  total: number;
+}
+
+/** The same fee priced for each payment mode. */
+export interface Prices {
+  pay_now: PriceInfo;
+  pay_later: PriceInfo;
+}
+
+/** The rates behind every PriceInfo (backend config: GST_PERCENT, PAY_NOW_DISCOUNT_PERCENT, ...). */
+export interface Pricing {
+  gst_percent: number;
+  gst_label: string;
+  pay_now_discount_percent: number;
+  pay_now_discount_on_joining_fee: boolean;
+}
+
 /** Mirrors app/schemas/enrolment.py. */
 export interface CatalogService {
   code: string;
   name: string;
+  /** Before discount and GST. */
   fee: number;
+  prices: Prices;
   description: string;
   /** Paid and documented on a partner portal, not here. */
   external: boolean;
   portal_url: string | null;
   /** Asked for when the service is chosen; sent with the payment or request. */
   details: ServiceDetailInfo[];
+  /** Heading and one line of context above `details`. */
+  details_title: string;
+  details_intro: string;
+  /** A follow-up to this service's ready report (DPR Reanalysis, DPR Correction):
+   * offered under that report only, never in the normal service list. */
+  parent: string | null;
+  follow_up: "reanalysis" | "correction" | null;
 }
 
 export interface Catalog {
+  /** Before discount and GST. */
   joining_fee: number;
+  joining_fee_prices: Prices;
+  pricing: Pricing;
   services: CatalogService[];
 }
 
@@ -48,7 +93,9 @@ export interface FileInfo {
 export interface CustomerService {
   code: string;
   name: string;
+  /** Before discount and GST. */
   fee: number;
+  prices: Prices;
   opted: boolean;
   /** The customer asked for it themselves; waiting for the BD to authorize or decline. */
   requested: boolean;
@@ -63,6 +110,15 @@ export interface CustomerService {
   can_upload: boolean;
   /** What was given when it was chosen (e.g. bank and project). */
   details: ServiceDetailValue[];
+  /** A follow-up to this service's ready report (DPR Reanalysis, DPR Correction):
+   * offered under that report only, never in the normal service list. */
+  parent: string | null;
+  follow_up: "reanalysis" | "correction" | null;
+  /** Its document is analysed into a report (DPR Analysis): upload it with
+   * document-with-analysis so the analysis starts at once. */
+  analysed?: boolean;
+  /** Repeatable follow-ups: the latest order (round 1, 2, ...); null = never ordered. */
+  round: number | null;
 }
 
 export interface CustomerServices {
@@ -78,11 +134,18 @@ export interface CustomerServices {
   payment_in_progress: boolean;
 }
 
+/** How one fee is priced. */
 export type PaymentMode = "pay_now" | "pay_later";
+
+/**
+ * How a payment is made: all now, all later, or (first payment only) the
+ * joining fee now by QR and the services later from the pool.
+ */
+export type PaymentChoice = PaymentMode | "joining_now";
 
 export interface PaymentInput {
   services: string[];
-  mode: PaymentMode;
+  mode: PaymentChoice;
   bd_consent?: boolean;
   customer_consent?: boolean;
   /** Required for every chosen service with details. */
@@ -91,11 +154,17 @@ export interface PaymentInput {
 
 export interface PaymentResponse {
   person_id: string;
-  mode: PaymentMode;
+  mode: PaymentChoice;
   services: string[];
+  /** Charged, GST included, less any Pay now discount. */
   amount: number;
-  /** The part of amount that is the joining fee (first payment only). */
+  /** The part of amount that is the joining fee, with GST (first payment only). */
   joining_fee: number;
+  breakdown: PriceInfo;
+  /** Collected by QR now. */
+  paid_now: number;
+  /** Paid from the pool; the customer repays it later. */
+  paid_later: number;
   payment_status: string;
   transfer: VendorAck | null;
   /** False: the money moved but the customer is not marked paid. Never pay again. */
@@ -397,3 +466,9 @@ export const useConfirmCustomerPaid = (bdId: string, personId: string) => {
     },
   });
 };
+
+/** A service's key in /dues: `<code>#<round>` for a follow-up's round (each owed on its own). */
+export const dueCode = (s: Pick<CustomerService, "code" | "round">) => (s.round ? `${s.code}#${s.round}` : s.code);
+
+/** The customer's own services, without the report follow-ups. */
+export const mainServices = <T extends { parent: string | null }>(services: T[]) => services.filter((s) => !s.parent);
