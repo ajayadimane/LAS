@@ -92,7 +92,7 @@ export function ReportSummarySection({
 
   const readiness = READINESS_COPY[summary.readiness_status];
   const fo = summary.financial_overview;
-  const averageDscr = parseFinancialNumber(fo.average_dscr?.computed_value);
+  const firstYearDscr = parseFinancialNumber(fo.first_year_dscr?.computed_value);
 
   return (
     <div className="mt-4 space-y-6">
@@ -103,6 +103,24 @@ export function ReportSummarySection({
         )}
       </div>
 
+      <div className="grid grid-cols-3 gap-2">
+        <CountTile label="Must fix" value={summary.must_fix_count} tone="warning" />
+        <CountTile label="Should fix" value={summary.should_fix_count} tone="info" />
+        <CountTile label="Good to fix" value={summary.good_to_fix_count} tone="neutral" />
+      </div>
+
+      <div className="rounded-xl border p-3">
+        <p className="text-xs font-semibold text-muted-foreground">Financial overview</p>
+        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+          <Overview label="Project cost" money={fo.project_cost_total} />
+          <Overview label="Requested loan" money={fo.requested_loan} />
+          <Overview label="Promoter contribution" money={fo.promoter_contribution} />
+          <div>
+            <p className="text-xs text-muted-foreground">First repayment year DSCR</p>
+            <p className="font-semibold tabular-nums">
+              {firstYearDscr !== null ? firstYearDscr.toFixed(2) : "Not computable"}
+            </p>
+          </div>
       <div>
         <h4 className="font-bold">Correction Summary</h4>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
