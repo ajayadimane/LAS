@@ -64,7 +64,7 @@ def test_pay_later_request_waits_for_the_bd(client, person, fields, transfer):
     assert response.status_code == 200
     body = response.json()
     assert body["awaiting_bd"] is True
-    assert body["amount"] == 500 + 295
+    assert body["amount"] == 590 + 348  # fee + 18% GST, Pay later: no discount
     assert _written(fields) == {
         "GeoCheck": "Awaiting BD",
         "GeoCheck_PayMode": "Pay later",
@@ -142,6 +142,15 @@ def test_the_customer_sees_their_requests(client, person):
     assert (geo["requested"], geo["opted"], geo["can_upload"]) == (True, False, False)
 
 
+def test_only_report_services_are_uploaded_for_analysis(client, person):
+    """The dashboard uploads `analysed` services with document-with-analysis,
+    so a DPR starts its analysis as soon as it arrives."""
+    body = client.get("/api/v1/customer/services", headers=ME).json()
+    analysed = {s["code"] for s in body["services"] if s["analysed"]}
+    assert "DPR_ANALYSIS" in analysed
+    assert not {"GEO_CHECK", "DPR_GENERATION", "DOC_VERIFICATION"} & analysed
+
+
 # --- the BD's side -------------------------------------------------------
 
 
@@ -179,12 +188,47 @@ def test_authorizing_pay_later_runs_the_transfer(client, person, fields, transfe
     )
 
     assert response.status_code == 200
-    assert json.loads(transfer.calls.last.request.read())["amount"] == 500 + 295
+    assert json.loads(transfer.calls.last.request.read())["amount"] == 590 + 348
     claim, done = _written(fields, 0), _written(fields, 1)
     assert (claim["GeoCheck"], claim["GeoCheck_Payment"]) == ("Opted", "Processing")
     assert done["GeoCheck_Payment"] == "Paid"
     assert done["GeoCheck_TxnId"] == "7520896995384025088"
     assert response.json()["mode"] == "pay_later"
+
+
+def test_a_joining_now_request_waits_for_the_bd(client, person, fields, transfer):
+    response = client.post(
+        "/api/v1/customer/services/request",
+        json={
+            "services": ["GEO_CHECK"],
+            "mode": "joining_now",
+            "customer_consent": True,
+        },
+        headers=ME,
+    )
+    assert response.status_code == 200
+    assert response.json()["awaiting_bd"] is True
+    assert _written(fields)["GeoCheck_PayMode"] == "Joining fee now"
+    assert not transfer.called
+
+
+def test_authorizing_joining_now_transfers_only_the_services(
+    client, person, fields, transfer
+):
+    _set(person, GeoCheck="Awaiting BD", GeoCheck_PayMode="Joining fee now")
+
+    response = client.post(
+        f"{BD_BASE}/services/GEO_CHECK/authorize",
+        json={"bd_consent": True},
+        headers=BD_AUTH,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "joining_now"
+    assert (body["paid_now"], body["paid_later"]) == (348, 590)
+    assert json.loads(transfer.calls.last.request.read())["amount"] == 590
+    assert _written(fields, 0)["GeoCheck_PayMode"] == "Pay later"
 
 
 def test_a_refused_transfer_puts_the_request_back(client, vendor, person, fields):

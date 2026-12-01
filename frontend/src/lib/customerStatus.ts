@@ -34,7 +34,17 @@ const PAY: Record<string, Reading<PayBucket>> = {
   PAID: { label: "Paid", tone: "success", bucket: "paid" },
 };
 
-const MODE: Record<string, string> = { PAY_NOW: "Pay now", PAY_LATER: "Pay later" };
+/** A customer's request to pay the joining fee now and the services later
+ * (backend PAYMENT_MODE_JOINING_NOW, "Joining fee now"). */
+export const JOINING_NOW_LABEL = "Joining fee now, services later";
+
+const MODE: Record<string, string> = { PAY_NOW: "Pay now", PAY_LATER: "Pay later", JOINING_FEE_NOW: JOINING_NOW_LABEL };
+
+/** Pay later, or the joining-fee-now split: the BA stands guarantor for the services. */
+export const isGuaranteed = (raw: string | null) => {
+  const m = raw === null ? null : readPaymentMode(raw);
+  return m === "Pay later" || m === JOINING_NOW_LABEL;
+};
 
 /** "PAY_LATER" / "pay later" -> "Pay later" */
 const humanise = (raw: string) => {
@@ -65,9 +75,26 @@ const SERVICE: Record<string, { label: string; tone: Tone }> = {
   APPROVED: { label: "Approved", tone: "success" },
   REJECTED: { label: "Rejected: upload again", tone: "warning" },
   REPORT_READY: { label: "Report ready", tone: "success" },
+  // The vendor value stays "Awaiting BD" (stored on existing records); shown as BA.
+  AWAITING_BD: { label: "Awaiting BA", tone: "warning" },
 };
 
 export function readServiceStatus(raw: string | null): { label: string; tone: Tone } {
   if (raw === null) return { label: "Not opted", tone: "neutral" };
   return SERVICE[key(raw)] ?? { label: humanise(raw), tone: "neutral" };
+}
+
+/**
+ * The BD list's "Docs uploaded" column. Doc_Status only says whether the
+ * documents are in; once a service's report is ready (its own field reads
+ * "Report ready") that is what the BD wants to see instead.
+ */
+export function readDocsColumn(
+  raw: string | null,
+  services: { status?: string | null }[],
+): Reading<DocBucket> {
+  const ready = services.filter((s) => s.status != null && key(s.status) === "REPORT_READY").length;
+  if (ready > 0 && ready === services.length) return { label: "Report ready", tone: "success", bucket: "done" };
+  if (ready > 0) return { label: `${ready} of ${services.length} reports ready`, tone: "info", bucket: "awaiting" };
+  return readDocStatus(raw);
 }

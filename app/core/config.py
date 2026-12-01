@@ -1,6 +1,7 @@
 """Application settings. Everything the app needs comes from here or .env."""
 
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
@@ -13,9 +14,15 @@ class ServiceDetail(BaseModel):
     field (`field_id`), one value per customer."""
 
     key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    # Short name, for summaries, error messages and emails ("Bank name").
     label: str
     field_id: str
     max_length: int = Field(default=100, ge=1, le=500)
+    # What the form asks (user, 2026-12-01); empty = the label.
+    question: str = ""
+    # An example inside the empty field, and a line of help under it.
+    placeholder: str = ""
+    hint: str = ""
 
 
 class ServiceConfig(BaseModel):
@@ -38,14 +45,30 @@ class ServiceConfig(BaseModel):
     field_id: str | None = None
     # Asked for when the service is chosen (user, 2026-11-05).
     details: list[ServiceDetail] = Field(default_factory=list)
+    # Heading and one line of context above those questions.
+    details_title: str = ""
+    details_intro: str = ""
     # Produces a report (DPR analysis): the finished report PDF is written
     # back to this person custom field and the service status becomes
     # "Report ready" (user, 2026-11-16). None = no report.
     report_field_id: str | None = None
+    # A follow-up to `parent`'s ready report (user, 2026-11-30): offered only
+    # once the parent is "Report ready", never in the normal service list.
+    # "reanalysis": a revised DPR is analysed again (its own report series).
+    # "correction": the LAS team corrects the DPR and delivers it in F_Doc.
+    parent: str | None = None
+    follow_up: Literal["reanalysis", "correction"] | None = None
+    # Repeatable: may be ordered again once done. Each order is a round,
+    # counted in this field; the other fields describe the latest round.
+    round_field_id: str | None = None
 
     @property
     def reports(self) -> bool:
         return bool(self.field_id and self.report_field_id)
+
+    @property
+    def repeatable(self) -> bool:
+        return bool(self.round_field_id)
 
 
 DEFAULT_SERVICES = [
@@ -67,10 +90,27 @@ DEFAULT_SERVICES = [
         # Created on the sandbox by the user, 2026-11-16, with this spelling
         # (the other DPR Analysis fields are DPR_Analysis_*).
         report_field_id="DPR_ANALYSIS_Report",
+        details_title="About the loan application",
+        details_intro="We review the DPR against the lending rules of the bank "
+        "you are applying to, so please tell us which bank it is.",
         details=[
-            ServiceDetail(key="bank_name", label="Bank name", field_id="BankName"),
             ServiceDetail(
-                key="project_name", label="Project name", field_id="Project_Name"
+                key="bank_name",
+                label="Bank name",
+                field_id="BankName",
+                question="Please enter the name of the bank you want to apply to",
+                placeholder="e.g. State Bank of India",
+                hint="Write the bank's full name. We check the DPR against this "
+                "bank's loan rules.",
+            ),
+            ServiceDetail(
+                key="project_name",
+                label="Project name",
+                field_id="Project_Name",
+                question="Please enter the name of your project",
+                placeholder="e.g. Sri Lakshmi Dairy Farm",
+                hint="As written in the DPR, or the name you call your project "
+                "or business.",
             ),
         ],
     ),
@@ -97,6 +137,32 @@ DEFAULT_SERVICES = [
         fee=500,
         description="Validate the third-party quotation.",
         field_id="Doc_Verification",
+    ),
+    # Follow-ups to a ready DPR Analysis report (user, 2026-11-30). Their
+    # iWallet fields are created by the user: F, F_Payment, F_PayMode,
+    # F_TxnId, F_Doc, F_Round, and DPR_Reanalysis_Report.
+    ServiceConfig(
+        code="DPR_REANALYSIS",
+        name="DPR Reanalysis",
+        fee=500,
+        description="Upload the revised DPR and we analyse it again, with its "
+        "own report.",
+        field_id="DPR_Reanalysis",
+        report_field_id="DPR_Reanalysis_Report",
+        round_field_id="DPR_Reanalysis_Round",
+        parent="DPR_ANALYSIS",
+        follow_up="reanalysis",
+    ),
+    ServiceConfig(
+        code="DPR_CORRECTION",
+        name="DPR Correction",
+        fee=1500,
+        description="Our team corrects the DPR against the report's findings "
+        "and sends you the corrected DPR.",
+        field_id="DPR_Correction",
+        round_field_id="DPR_Correction_Round",
+        parent="DPR_ANALYSIS",
+        follow_up="correction",
     ),
 ]
 
@@ -137,7 +203,9 @@ class Settings(BaseSettings):
     # Bounded Gemini reasoning budget for the supported 2.5 family.
     # Controls hidden thinking tokens separately from response size.
     dpr_agentic_thinking_budget: int = Field(default=512, ge=0, le=4096)
-    dpr_agentic_thinking_level: str | None = None  # Opt-in for compatible Gemini 3 models
+    dpr_agentic_thinking_level: str | None = (
+        None  # Opt-in for compatible Gemini 3 models
+    )
     dpr_agentic_max_output_tokens: int = Field(default=6144, ge=512, le=16384)
     # Gemini rates for DPR_AGENTIC_GEMINI_MODEL, in USD (run_cost.py). Each
     # analysis run stores its cost at the rates set when it ran; the cost is
@@ -145,9 +213,7 @@ class Settings(BaseSettings):
     # flash doubles on 2027-01-01), so update them with the model.
     dpr_gemini_price_input_per_mtok_usd: float | None = Field(default=None, ge=0)
     dpr_gemini_price_output_per_mtok_usd: float | None = Field(default=None, ge=0)
-    dpr_gemini_price_cached_input_per_mtok_usd: float | None = Field(
-        default=None, ge=0
-    )
+    dpr_gemini_price_cached_input_per_mtok_usd: float | None = Field(default=None, ge=0)
     dpr_gemini_price_search_per_1k_usd: float | None = Field(default=None, ge=0)
     # Optional: also store each run's cost in rupees at this rate.
     dpr_usd_to_inr: float | None = Field(default=None, gt=0)
@@ -171,6 +237,19 @@ class Settings(BaseSettings):
     # this run; /document-with-analysis still works (ephemeral, as before)
     # but /services/{code}/report always 503s.
     dpr_database_url: SecretStr | None = None
+    # The Postgres schema Core's tables live in. UAT/prod share one database
+    # with LAS_Email (schema "email"), so Core uses "core" there; "public"
+    # (the default) keeps a local database as it was. The connection's
+    # search_path becomes "<schema>, public" (extensions such as citext stay in
+    # public). See deploy/db/setup.sql.
+    db_schema: str = Field(default="public", pattern=r"^[a-z_][a-z0-9_]{0,62}$")
+    # Apply migrations/*.sql when the API or the DPR worker starts. Needs a
+    # role that owns the tables (the migrations recreate triggers), so UAT and
+    # prod set this false, connect as the DML-only app role, and run
+    # `python scripts/migrate.py` as the owner role on each deploy.
+    db_migrate_on_startup: bool = True
+    # The owner role's URL for scripts/migrate.py; unset = dpr_database_url.
+    db_migration_url: SecretStr | None = None
     # Symmetric key encrypting a document's bytes at rest in
     # dpr_upload_staging while it waits for scripts/dpr_worker.py. Unset =
     # analysis is never queued; /document-with-analysis still records the
@@ -347,9 +426,11 @@ class Settings(BaseSettings):
     customer_iam_group_name: str = "LAS.enduser"
     bd_iam_group_name: str = "LAS.admin"
     # Length of the temporary password generated for a new customer login.
-    # The vendor's password policy is undocumented; the generated value mixes
-    # upper, lower, digit and symbol to satisfy the usual Keycloak rules.
-    customer_password_length: int = Field(default=12, ge=8, le=64)
+    # The vendor's password policy is undocumented.
+    customer_password_length: int = Field(default=12, ge=6, le=64)
+    # Digits only (user, 2026-12-01), so it is easy to type on a phone. False
+    # = mixed upper, lower, digit and symbol, for a stricter Keycloak policy.
+    customer_password_numeric: bool = True
     # The vendor requires a settlement account on every person. Until the
     # dashboard collects a real one, every customer gets this placeholder
     # (user, 2026-10-27). Replace before production.
@@ -370,6 +451,8 @@ class Settings(BaseSettings):
     service_approved_value: str = "Approved"
     service_rejected_value: str = "Rejected"
     service_report_ready_value: str = "Report ready"
+    # DPR Correction: the corrected DPR is in its F_Doc.
+    service_delivered_value: str = "Delivered"
     # Payment, per service (<field>_Payment) and summarised in Payment_Status.
     payment_status_paid: str = "Paid"
     # Written before a pay-later transfer, so a second payment is refused
@@ -377,6 +460,10 @@ class Settings(BaseSettings):
     payment_status_processing: str = "Processing"
     payment_mode_pay_now: str = "Pay now"
     payment_mode_pay_later: str = "Pay later"
+    # A customer's own request to pay the joining fee now and the services
+    # later, while it waits for the BA (user, 2026-12-01). Once paid, those
+    # services read Pay later.
+    payment_mode_joining_now: str = "Joining fee now"
     # Payment_Mode when a customer's services were paid in different ways.
     payment_mode_mixed: str = "Mixed"
     # A customer's own Pay later always needs their BD to authorize (stand
@@ -414,7 +501,20 @@ class Settings(BaseSettings):
     services: list[ServiceConfig] = Field(
         default_factory=lambda: [s.model_copy() for s in DEFAULT_SERVICES]
     )
-    joining_fee: int = 295
+    joining_fee: int = 250
+    # Pricing (user, 2026-11-30). Fees above are before tax. GST is added to
+    # every fee (joining fee included); Pay now gets a discount on the fee
+    # before GST is worked out, Pay later pays the full amount. Each line is
+    # rounded to whole rupees (half up). See app/services/pricing.py.
+    gst_percent: float = Field(default=18, ge=0, le=100)
+    gst_label: str = "GST"
+    pay_now_discount_percent: float = Field(default=10, ge=0, le=100)
+    # Whether the Pay now discount also applies to the one-time joining fee.
+    pay_now_discount_on_joining_fee: bool = False
+    # The LAS team's key for uploading a corrected DPR (DPR Correction):
+    # PUT /internal/v1/dpr-corrections/{person_id}/deliverable. None = that
+    # route is off; scripts/deliver_dpr_correction.py works without it.
+    dpr_correction_api_key: SecretStr | None = None
     # Who verifies the borrower's documents (KYC, land records, credit
     # bureau) and under which of our services. The DPR analysis never does;
     # every CAM says so, with this provider, service and its fee.
@@ -494,6 +594,15 @@ class Settings(BaseSettings):
     # How to reach the LAS Admin, added to the "you are not a registered BD"
     # reply if set (e.g. an email address or phone number).
     intake_admin_contact: str | None = None
+    # The lead-capture reply ("not a registered BD") links to a details form
+    # served by this app. The link needs the address the sender can reach us on
+    # (e.g. https://las.example.com; the context path is added) and
+    # INTAKE_ENCRYPTION_KEY to sign it. Unset = no button: the sender is asked
+    # to reply with state, district and mobile.
+    intake_public_base_url: str | None = None
+    intake_lead_link_hours: float = Field(default=168.0, gt=0)
+    # Submitted lead details are emailed here (the LAS Admin).
+    intake_lead_notify_email: str | None = None
 
     @field_validator("intake_bd_senders")
     @classmethod

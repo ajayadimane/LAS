@@ -82,6 +82,8 @@ class ServiceFields:
     txn_id: str
     doc: str
     report: str | None = None
+    # Repeatable follow-ups (DPR Reanalysis, DPR Correction): which order.
+    round: str | None = None
 
     @classmethod
     def of(cls, service: ServiceConfig) -> "ServiceFields":
@@ -93,16 +95,44 @@ class ServiceFields:
             txn_id=f + "_TxnId",
             doc=f + "_Doc",
             report=service.report_field_id if service.reports else None,
+            round=service.round_field_id,
         )
 
     def all(self) -> tuple[str, ...]:
         fields = (self.status, self.payment, self.pay_mode, self.txn_id, self.doc)
-        return fields + ((self.report,) if self.report else ())
+        return (
+            fields
+            + ((self.report,) if self.report else ())
+            + ((self.round,) if self.round else ())
+        )
 
 
 def in_house(settings: Settings) -> list[ServiceConfig]:
     """Services paid and documented here (not on a partner portal)."""
     return [s for s in settings.services if s.field_id and not s.external]
+
+
+def round_of(values: Mapping[str, str], service: ServiceConfig) -> int:
+    """A repeatable service's current round (0 = never ordered)."""
+    if not service.round_field_id:
+        return 0
+    raw = field_value(values.get(service.round_field_id))
+    return int(raw) if raw and raw.isdigit() else 0
+
+
+def due_code(service: ServiceConfig, values: Mapping[str, str]) -> str:
+    """Its key in pay_later_dues: the code, plus the round for a repeatable
+    service (each round is owed on its own)."""
+    n = round_of(values, service)
+    return f"{service.code}#{n}" if service.repeatable and n else service.code
+
+
+def done_value(service: ServiceConfig, settings: Settings) -> str:
+    """The status that ends a round: the corrected DPR delivered, or the
+    report ready."""
+    if service.follow_up == "correction":
+        return settings.service_delivered_value
+    return settings.service_report_ready_value
 
 
 def all_field_ids(settings: Settings) -> list[str]:
@@ -127,10 +157,12 @@ def summary(values: Mapping[str, str], settings: Settings) -> dict[str, str]:
     `values` are the customer's fields as they will be after the write.
     """
     s = settings
+    # Follow-ups (DPR Reanalysis, DPR Correction) come after the customer's
+    # services are done: they would make a finished customer look pending.
     opted = [
         ServiceFields.of(x)
         for x in in_house(settings)
-        if is_opted(values.get(ServiceFields.of(x).status), settings)
+        if not x.parent and is_opted(values.get(ServiceFields.of(x).status), settings)
     ]
 
     def values_of(ids: Iterable[str]) -> list[str]:

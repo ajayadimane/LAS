@@ -14,7 +14,7 @@ from app.core.token_claims import read_claims
 
 Role = Literal["bd", "customer"]
 
-ROLE_LABELS: dict[Role, str] = {"bd": "BD", "customer": "customer"}
+ROLE_LABELS: dict[Role, str] = {"bd": "BA", "customer": "customer"}
 
 
 def group_ids(token: str) -> list[str]:

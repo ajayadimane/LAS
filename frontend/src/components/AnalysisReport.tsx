@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError } from "@/api/client";
 import {
+  dueCode,
   reportPdfPath,
   useConfirmCustomerPaid,
   useCustomerDues,
@@ -28,25 +29,33 @@ import { StatusPill } from "@/components/ui/StatusPill";
  */
 export function AnalysisReportCard({ bdId, personId, service }: { bdId: string; personId: string; service: CustomerService }) {
   const enabled = !!service.document;
-  const query = useServiceReport(bdId, personId, service.code, enabled);
   const summary = useServiceReportSummary(bdId, personId, service.code, enabled);
+  // The full report only matters once the summary says it is released: a
+  // second parallel call would just repeat the same 403 and vendor lookup.
+  const query = useServiceReport(bdId, personId, service.code, enabled && summary.isSuccess);
   const [previewingPdf, setPreviewingPdf] = useState(false);
   const [showAnnexures, setShowAnnexures] = useState(false);
   const annexures = useServiceReportAnnexures(bdId, personId, service.code, enabled && showAnnexures);
   const dues = useCustomerDues(bdId, personId);
   const confirm = useConfirmCustomerPaid(bdId, personId);
-  const owed = dues.data?.dues.find((d) => d.code === service.code)?.amount ?? null;
+  // A follow-up's round (DPR Reanalysis) is owed under its own code.
+  const owed = dues.data?.dues.find((d) => d.code === dueCode(service))?.amount ?? null;
   if (!enabled) return null;
 
   return (
-    <div className="rounded-2xl border p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Icon name="report" className="h-4 w-4 text-muted-foreground" />
-          <p className="text-sm font-bold">{service.name}: analysis report</p>
+    <div className="overflow-hidden rounded-2xl border bg-card p-5 shadow-card sm:px-7">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-accent text-accent-foreground">
+            <Icon name="chart" className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-lg font-bold tracking-tight">{service.name} Report</p>
+            <p className="text-sm text-muted-foreground">Review the project assessment, financial overview and recommended corrections.</p>
+          </div>
         </div>
         {query.data && (
-          <StatusPill tone={query.data.status === "completed" ? "success" : "warning"}>
+          <StatusPill tone={query.data.status === "completed" ? "success" : "warning"} icon={query.data.status === "completed" ? "checkcircle" : undefined}>
             {query.data.status === "completed" ? "Completed" : "Incomplete"}
           </StatusPill>
         )}
@@ -69,7 +78,7 @@ export function AnalysisReportCard({ bdId, personId, service }: { bdId: string; 
         showAnnexures={showAnnexures}
         onToggleAnnexures={() => setShowAnnexures((v) => !v)}
         paymentDue={
-          <ReportPaymentDue amount={owed}>
+          <ReportPaymentDue amount={owed} checking={summary.isFetching} onCheck={() => void summary.refetch()}>
             {owed !== null && (
               <div className="mb-3 flex flex-wrap items-center gap-4">
                 <UpiQr text={upiLink(UPI_ID, owed, `LAS ${service.name} report`)} size={140} />
@@ -82,13 +91,14 @@ export function AnalysisReportCard({ bdId, personId, service }: { bdId: string; 
               You stood guarantor for this payment. Neither you nor the customer can open the report until the
               customer pays you and you confirm it here.
             </p>
-            <Button className="mt-2" size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate([service.code])}>
+            <Button className="mt-2" size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate([dueCode(service)])}>
               {confirm.isPending ? "Confirming…" : "Customer has paid"}
             </Button>
             {confirm.isError && <p className="mt-2 text-xs text-destructive">Could not record the payment. Please try again.</p>}
           </ReportPaymentDue>
         }
       />
+
     </div>
   );
 }

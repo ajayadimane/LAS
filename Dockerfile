@@ -1,48 +1,38 @@
-# LAS Dashboard Middleware (backend only; the UI is the static frontend/dist).
-#
-#   docker build -t las-backend .
-#   docker run -d --name las-backend --restart unless-stopped \
-#     --env-file /opt/las/.env -p 127.0.0.1:8000:8000 las-backend
-#
-# Settings come from the environment at run time (--env-file); .env is never
-# copied into the image. Publish the port on 127.0.0.1 only: nginx on the host
-# is the one public entry point (deploy/nginx-las.conf).
-#
-# Port: the app listens on $PORT (default 8000). To use another one, set
-# PORT=9000 in the env file, publish -p 127.0.0.1:9000:9000, and point
-# proxy_pass in deploy/nginx-las.conf at 127.0.0.1:9000.
+FROM python3.10-tar-ubuntu-20.04
 
-FROM python:3.12-slim
+# Install system dependencies
+# libpango/libharfbuzz/fontconfig/fonts-dejavu-core: WeasyPrint, which renders the
+# DPR report PDF (its own fonts ship in app/templates/cam/fonts; DejaVu is the fallback).
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        libmagic1 \
+        tesseract-ocr \
+        libpango-1.0-0 \
+        libpangoft2-1.0-0 \
+        libharfbuzz0b \
+        fontconfig \
+        fonts-dejavu-core \
+        curl \
+        ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+# Install Node.js 22 and npm
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
+    apt-get update && \
+    apt-get install -y nodejs && \
+    node --version && \
+    npm --version
 
-WORKDIR /app
+# Verify Python
+RUN python --version && \
+    python3.10 --version && \
+    pip --version
 
-# Dependencies first, so a code change does not reinstall them. The lock pins
-# every package with its hashes; --require-hashes makes a tampered or unpinned
-# package a hard error.
+WORKDIR /las
+
+# requirements.txt pins every package with its sha256; pip checks them all.
 COPY requirements.txt .
-RUN pip install --require-hashes -r requirements.txt
 
-COPY pyproject.toml .
-COPY app ./app
-# --no-deps: the dependencies are the locked ones above, not re-resolved.
-RUN pip install --no-deps .
+RUN pip3.10 install -r requirements.txt
 
-RUN useradd --system --no-create-home las
-USER las
-
-ENV PORT=8000
-EXPOSE 8000
-
-# PORT and CONTEXT_PATH are read at run time, so the probe follows them.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import os, urllib.request; urllib.request.urlopen(f\"http://127.0.0.1:{os.environ['PORT']}\" + os.environ.get('CONTEXT_PATH', '').rstrip('/') + '/health', timeout=4)"
-
-# One worker: the super-admin token is cached in process memory
-# (app/services/admin_session.py); more workers would each sign in separately.
-# Shell form so $PORT expands; exec keeps uvicorn as PID 1 for clean stops.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port \"$PORT\" --workers 1"]
+EXPOSE 8109 8110

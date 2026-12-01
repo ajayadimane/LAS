@@ -9,7 +9,8 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 
-from app.api.v1 import dpr_analysis, health, intake
+from app.api import leads_web
+from app.api.v1 import dpr_analysis, dpr_corrections, health, intake
 from app.api.v1.router import api_router
 from app.clients.otp_client import OtpClient, build_otp_http_client
 from app.clients.vendor_client import VendorClient
@@ -17,8 +18,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.services.admin_session import AdminSession
-from app.services.dpr_agentic.jobs import engine_for
-from app.services.dpr_agentic.migrate import apply_migrations
+from app.services.dpr_agentic.migrate import core_engine
 from app.services.dpr_agentic.report_store import check_pdf_renderer_ready
 from app.services.dpr_agentic.worker_process import (
     start_if_enabled as start_dpr_worker_if_enabled,
@@ -120,8 +120,7 @@ def build_dpr_engine(settings: Settings):
     if not (settings.dpr_agentic_enabled and settings.dpr_database_url):
         return None
     try:
-        engine = engine_for(settings.dpr_database_url.get_secret_value())
-        apply_migrations(engine)
+        engine = core_engine(settings)
     except Exception:
         logger.exception(
             "dpr_agentic_db_unavailable -- durable job tracking and report "
@@ -145,8 +144,7 @@ def build_intake_engine(settings: Settings, dpr_engine):
     if dpr_engine is not None:
         return dpr_engine
     try:
-        engine = engine_for(settings.dpr_database_url.get_secret_value())
-        apply_migrations(engine)
+        engine = core_engine(settings)
     except Exception:
         logger.exception(
             "intake_db_unavailable -- email intake is disabled for this run"
@@ -204,6 +202,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dpr_analysis.router, prefix=prefix)
     # Service-to-service (LAS_Email), also off the dashboard's /api/v1.
     app.include_router(intake.router, prefix=prefix)
+    # The LAS team's corrected-DPR upload (DPR Correction), also internal.
+    app.include_router(dpr_corrections.router, prefix=prefix)
+    # Public lead form opened from the "not a registered BD" reply.
+    app.include_router(leads_web.router, prefix=prefix)
     return app
 
 

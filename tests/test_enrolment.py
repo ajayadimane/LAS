@@ -107,8 +107,14 @@ def test_the_catalogue_comes_from_config_without_a_token(client, vendor):
         "GEO_CHECK",
         "VALUE_ADDITION",
         "DOC_VERIFICATION",
+        "DPR_REANALYSIS",
+        "DPR_CORRECTION",
     ]
     assert body["services"][3]["external"] is True
+    # The follow-ups say whose report they follow; the dashboard keeps them
+    # out of the normal service list.
+    assert body["services"][5]["parent"] == "DPR_ANALYSIS"
+    assert body["services"][6]["follow_up"] == "correction"
     assert not vendor.calls
 
 
@@ -167,6 +173,8 @@ def test_a_new_customer_has_nothing_opted(client, person):
         "DPR_ANALYSIS",
         "GEO_CHECK",
         "DOC_VERIFICATION",
+        "DPR_REANALYSIS",
+        "DPR_CORRECTION",
     ]  # the partner-portal service is not paid or documented here
     assert not any(s["opted"] for s in body["services"])
     assert body["first_payment"] is True
@@ -193,6 +201,22 @@ def test_state_is_per_service(client, person):
         "code": "GEO_CHECK",
         "name": "Geo Check",
         "fee": 500,
+        "prices": {
+            "pay_now": {
+                "fee": 500,
+                "discount": 50,
+                "taxable": 450,
+                "gst": 81,
+                "total": 531,
+            },
+            "pay_later": {
+                "fee": 500,
+                "discount": 0,
+                "taxable": 500,
+                "gst": 90,
+                "total": 590,
+            },
+        },
         "opted": True,
         "requested": False,
         "status": "Docs uploaded",
@@ -206,7 +230,12 @@ def test_state_is_per_service(client, person):
         },
         "can_upload": True,
         "details": [],
+        "parent": None,
+        "follow_up": None,
+        "analysed": False,
+        "round": None,
     }
+    assert by_code["DPR_ANALYSIS"]["analysed"] is True
     assert by_code["DPR_ANALYSIS"]["payment_mode"] == "Pay now"
     assert by_code["DPR_ANALYSIS"]["document"] is None
     assert by_code["DPR_GENERATION"]["opted"] is False
@@ -251,7 +280,9 @@ def test_pay_now_records_each_service_and_the_summary(client, person, fields, tr
     ]
     assert not transfer.called  # the customer paid by QR, outside the vendor
     body = response.json()
-    assert (body["amount"], body["joining_fee"]) == (500 + 1000 + 295, 295)
+    # Pay now: 10% off each service, then 18% GST; the joining fee is not
+    # discounted: 531 + 1062 + 348.
+    assert (body["amount"], body["joining_fee"]) == (531 + 1062 + 348, 348)
     assert body["payment_status"] == "Paid"
     assert body["transfer"] is None
 
@@ -304,7 +335,7 @@ def test_pay_later_claims_then_transfers_then_marks_paid(
             "creditTo": "IntegraMain",
             "creditToTagId": "tag1",
             "creditToGroupId": "group1",
-            "amount": 1000 + 500 + 295,
+            "amount": 1180 + 590 + 348,  # each line + 18% GST
             "customFields": {},
             "location": {"latitude": 12.9716, "longitude": 77.5946},
         }
@@ -468,7 +499,7 @@ def test_a_paid_customer_can_add_a_service_without_the_joining_fee(
 
     assert response.status_code == 200
     body = response.json()
-    assert (body["amount"], body["joining_fee"]) == (1000, 0)
+    assert (body["amount"], body["joining_fee"]) == (1062, 0)  # 900 + GST
     assert _written(fields) == {
         "DPR_Analysis": "Opted",
         "DPR_Analysis_Payment": "Paid",
@@ -491,7 +522,49 @@ def test_an_added_service_paid_later_transfers_only_its_fee(
     response = client.post(f"{BASE}/payment", json=payload, headers=AUTH)
 
     assert response.status_code == 200
-    assert _bodies(transfer)[0]["amount"] == 500
+    assert _bodies(transfer)[0]["amount"] == 590
+
+
+def test_joining_now_takes_the_joining_fee_now_and_the_services_from_the_pool(
+    client, person, fields, transfer
+):
+    """User, 2026-12-01: a first payment may pay the joining fee by QR now and
+    the services later (from the pool, the BA standing guarantor)."""
+    response = client.post(
+        f"{BASE}/payment", json={**PAY_LATER, "mode": "joining_now"}, headers=AUTH
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    # Services at the Pay later price (1180 + 590); joining fee at the Pay now
+    # price (not discounted by default: 348).
+    assert (body["paid_now"], body["paid_later"]) == (348, 1180 + 590)
+    assert (body["amount"], body["joining_fee"]) == (348 + 1180 + 590, 348)
+    assert body["mode"] == "joining_now"
+    # Only the services move from the pool: the BA received the joining fee.
+    assert _bodies(transfer)[0]["amount"] == 1180 + 590
+    # The services themselves are Pay later.
+    assert _written(fields, 0)["GeoCheck_PayMode"] == "Pay later"
+    assert _written(fields, 0)["Payment_Mode"] == "Pay later"
+
+
+def test_joining_now_needs_both_consents(client, person, fields, transfer):
+    payload = {**PAY_LATER, "mode": "joining_now", "bd_consent": False}
+    assert client.post(f"{BASE}/payment", json=payload, headers=AUTH).status_code == 422
+    assert not transfer.called
+
+
+def test_joining_now_is_only_for_the_first_payment(client, person, fields, transfer):
+    person(**PAID_GEO)
+    payload = {
+        **PAY_LATER,
+        "services": ["DPR_ANALYSIS"],
+        "mode": "joining_now",
+    }
+    response = client.post(f"{BASE}/payment", json=payload, headers=AUTH)
+    assert response.status_code == 422
+    assert "already been paid" in response.json()["detail"]
+    assert not fields.called and not transfer.called
 
 
 def test_a_service_already_opted_cannot_be_paid_again(client, person, fields, transfer):

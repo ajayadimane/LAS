@@ -7,6 +7,14 @@ CRUD logic. **We hold no customer, wallet or payment records**: every such opera
 call to their API. (Our own Postgres, `DPR_DATABASE_URL`, holds only DPR analysis jobs/reports
 and email-intake events.)
 
+**Database layout (user, 2026-11-17, for UAT/prod):** one database per environment shared with
+LAS_Email -- Core in schema `core` (`DB_SCHEMA`), LAS_Email in `email`, extensions in `public`;
+app roles `core_app`/`email_app` may only read and write rows, owners `core_owner`/`email_owner`
+run migrations (`python scripts/migrate.py`, `DB_MIGRATE_ON_STARTUP=false` in UAT/prod). Still
+two services talking over HTTP: never read the other schema. `deploy/db/setup.sql` +
+`deploy/db/README.md`; local merge: `scripts/merge_email_db.py`. Never name a schema in SQL
+(`search_path` decides); constraint guards in migrations filter on `current_schema()`.
+
 Dashboard -> this FastAPI app -> third-party LAS APIs
 
 ## Responsibilities of this service
@@ -211,6 +219,18 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   `400 CUSTOM_FIELD_ID_NOT_EXISTS` (nothing written). So customers registered
   before 2026-10-28, and everyone when a future service is added, cannot use
   new fields until the vendor backfills or upserts them -- raise with vendor.
+- **Pricing** (user, 2026-11-30, `app/services/pricing.py`): config fees are before tax.
+  Per line (each service, the joining fee): Pay now takes `PAY_NOW_DISCOUNT_PERCENT` (10) off
+  the fee, then `GST_PERCENT` (18) is added; Pay later = fee + GST. Rounded half up to whole
+  rupees per line; a payment is the sum of lines, and that total is what the pool transfer
+  moves, the dues record and the emails quote. The joining fee is discounted only if
+  `PAY_NOW_DISCOUNT_ON_JOINING_FEE`. The API sends ready-made `prices` (catalog, customer
+  services); the UI never computes tax itself. Payments made before 2026-11-30 were fee only.
+  **Third option, first payment only** (user, 2026-12-01): mode `joining_now` -- joining fee by
+  QR now (Pay now price, BA confirms), services from the pool (Pay later price, both consents);
+  the transfer and the dues cover the services only; the services are stored as `Pay later`. A
+  customer's own request waits as `Joining fee now` (`PAYMENT_MODE_JOINING_NOW`). Not offered in
+  the intake emails (Pay now / Pay later only).
 - **Service details** (user, 2026-11-05): choosing DPR Analysis asks for the
   bank name and project name, stored per customer in custom fields
   `BankName` (searchable, SK6) and `Project_Name`, written one each with
@@ -271,8 +291,11 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   vendor 409 continues only if the person is this BD's; 5xx = NEEDS_ATTENTION, never retried.
   Ends in AWAITING_PAYMENT with a "Pay now / Pay later" mailto mail, which also carries the
   customer's user id + temporary password (user, 2026-11-16; never stored with the case). An
-  authenticated sender not in `INTAKE_BD_SENDERS` gets "You are not a registered BD. Please
-  contact the LAS Admin to register as a BD." at most once a day; LAS_Email forwards such mail
+  authenticated sender not in `INTAKE_BD_SENDERS` gets the old LAS_Email lead-capture reply
+  (what LAS does, services + fees, "Connect me with a Business Associate Executive" button to
+  a signed, single-use form page of ours, `app/api/leads_web.py` + `services/intake/leads.py`; mobile, state,
+  district, PIN, consent; saved in `intake_leads` (migration 016) and emailed to `INTAKE_LEAD_NOTIFY_EMAIL`;
+  needs `INTAKE_PUBLIC_BASE_URL`, unset = no button; no BD routing, the admin routes by hand; user 2026-11-18) at most once a day; LAS_Email forwards such mail
   without extraction, and never forwards a sender failing SPF/DKIM/DMARC. **Phase 2 done** (verified live
   2026-11-16: Pay later reply -> Rs 1,295 pool transfer, txn 7528005146682114048, test
   customer 9531477342): the choice is read deterministically
@@ -320,7 +343,7 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   `/walletInfoRetrieval` (all reads).
 
 ## Tech stack
-- Python 3.12, FastAPI, Uvicorn
+- Python 3.10 (the venv, the lock and the Docker image; keep code 3.10-compatible), FastAPI, Uvicorn
 - httpx.AsyncClient (one shared client created in app lifespan, not per request)
 - Pydantic v2 + pydantic-settings for config from `.env`
 - tenacity for retries

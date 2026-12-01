@@ -7,7 +7,7 @@ import {
   useMyServiceReportSummary,
 } from "@/api/customer";
 import { ApiError } from "@/api/client";
-import type { CustomerService } from "@/api/services";
+import { dueCode, type CustomerService } from "@/api/services";
 import { DocumentPreview } from "@/components/DocumentPreview";
 import { ReportPaymentDue } from "@/components/ReportPaymentDue";
 import { ReportSummarySection } from "@/components/ReportSummarySection";
@@ -24,21 +24,26 @@ import { StatusPill } from "@/components/ui/StatusPill";
  */
 export function CustomerAnalysisReport({ service }: { service: CustomerService }) {
   const enabled = !!service.document;
-  const query = useMyServiceReport(service.code, enabled);
   const summary = useMyServiceReportSummary(service.code, enabled);
+  // The full report only matters once the summary says it is released: a
+  // second parallel call would just repeat the same 403 and vendor lookup.
+  const query = useMyServiceReport(service.code, enabled && summary.isSuccess);
   const [previewingPdf, setPreviewingPdf] = useState(false);
   const [showAnnexures, setShowAnnexures] = useState(false);
   const annexures = useMyServiceReportAnnexures(service.code, enabled && showAnnexures);
   const dues = useMyDues();
-  const owed = dues.data?.dues.find((d) => d.code === service.code)?.amount ?? null;
+  // A follow-up's round (DPR Reanalysis) is owed under its own code.
+  const owed = dues.data?.dues.find((d) => d.code === dueCode(service))?.amount ?? null;
   if (!enabled) return null;
 
   return (
-    <div className="rounded-2xl border p-5">
+    <div className="overflow-hidden rounded-2xl border bg-card p-5 sm:px-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Icon name="report" className="h-4 w-4 text-muted-foreground" />
-          <p className="text-sm font-bold">{service.name}: analysis report</p>
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-accent text-accent-foreground">
+            <Icon name="chart" className="h-5 w-5" />
+          </span>
+          <p className="font-bold">{service.name} Report</p>
         </div>
         {query.data && (
           <StatusPill tone={query.data.status === "completed" ? "success" : "warning"}>
@@ -64,19 +69,27 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
         showAnnexures={showAnnexures}
         onToggleAnnexures={() => setShowAnnexures((v) => !v)}
         paymentDue={
-          <ReportPaymentDue amount={owed}>
+          <ReportPaymentDue
+            amount={owed}
+            checking={summary.isFetching || dues.isFetching}
+            onCheck={() => {
+              void dues.refetch();
+              void summary.refetch();
+            }}
+          >
             {owed !== null && (
               <div className="flex flex-wrap items-center gap-4">
                 <UpiQr text={upiLink(UPI_ID, owed, `LAS ${service.name} report`)} size={140} />
                 <div className="text-xs text-muted-foreground">
                   <p>Scan with any UPI app. Pay to {UPI_ID}.</p>
-                  <p className="mt-1">Once your BD confirms they have received it, the report opens here automatically.</p>
+                  <p className="mt-1">Once your BA confirms they have received it, the report opens here automatically.</p>
                 </div>
               </div>
             )}
           </ReportPaymentDue>
         }
       />
+
     </div>
   );
 }

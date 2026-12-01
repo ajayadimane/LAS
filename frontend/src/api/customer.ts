@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { pollWhileAnalysing } from "./reportLock";
 import { api, ApiError, downloadFile } from "./client";
 import type { PostalAddress } from "./bd";
 import type {
   AnalysisReport,
   CustomerServices,
   DocumentUploadResponse,
+  DocumentWithAnalysisResponse,
   Dues,
-  PaymentMode,
+  PaymentChoice,
   PaymentResponse,
   ReportAnnexures,
   ReportSummary,
@@ -17,7 +19,7 @@ import type {
 
 export interface ServiceRequestInput {
   services: string[];
-  mode: PaymentMode;
+  mode: PaymentChoice;
   /** Pay later: "I promise to pay these service charges". */
   customer_consent?: boolean;
   /** Required for every chosen service with details. */
@@ -26,7 +28,7 @@ export interface ServiceRequestInput {
 
 export interface ServiceRequestResponse {
   person_id: string;
-  mode: PaymentMode;
+  mode: PaymentChoice;
   services: string[];
   amount: number;
   /** True: nothing is charged until the BD authorizes. */
@@ -67,6 +69,19 @@ export const useRequestServices = () => {
   });
 };
 
+/** Upload and queue its DPR analysis (DPR Reanalysis' revised DPR). */
+export const useUploadMyDocumentForAnalysis = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ code, file }: { code: string; file: File }) =>
+      api.put<DocumentWithAnalysisResponse>(
+        `customer/services/${encodeURIComponent(code)}/document-with-analysis?filename=${encodeURIComponent(file.name)}`,
+        file,
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["customer"] }),
+  });
+};
+
 export const useUploadMyDocument = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -99,7 +114,7 @@ export const useMyServiceReport = (code: string, enabled: boolean) =>
     queryFn: () => api.get<AnalysisReport>(`customer/services/${encodeURIComponent(code)}/report`),
     enabled,
     retry: false,
-    refetchInterval: (query) => (query.state.data ? false : query.state.error?.status === 403 ? 10_000 : false),
+    refetchInterval: pollWhileAnalysing,
   });
 
 /** Section 17 status card for my own service's report. */
@@ -109,7 +124,7 @@ export const useMyServiceReportSummary = (code: string, enabled: boolean) =>
     queryFn: () => api.get<ReportSummary>(`customer/services/${encodeURIComponent(code)}/report/summary`),
     enabled,
     retry: false,
-    refetchInterval: (query) => (query.state.data ? false : query.state.error?.status === 403 ? 10_000 : false),
+    refetchInterval: pollWhileAnalysing,
   });
 
 /** My own service's Annexure B figures, fetched only once that panel opens. */

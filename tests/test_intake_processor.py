@@ -361,10 +361,9 @@ async def test_unknown_sender_is_told_to_contact_the_las_admin(
     assert reply.subject == "Re: Loan enquiry"
     assert reply.in_reply_to == event.event_id
     assert reply.auto_submitted
-    assert (
-        "You are not a registered BD. Please contact the LAS Admin to register as a BD."
-        in reply.text
-    )
+    assert "Thank you for contacting LAS" in reply.text
+    assert "How we can help" in reply.text
+    assert "state, district and mobile number" in reply.text
     assert _cases(db) == []
     assert routes["login"].call_count == 0
 
@@ -800,7 +799,7 @@ async def test_pay_later_button_reply_pays_and_uploads_the_document(
 
     assert pay_routes["transfer"].call_count == 1
     transfer = json.loads(pay_routes["transfer"].calls.last.request.read())
-    assert "1295" in json.dumps(transfer)  # DPR Analysis 1000 + joining fee 295
+    assert "1528" in json.dumps(transfer)  # DPR Analysis 1180 + joining 348 (GST)
     # The DPR Analysis details were written before anything was charged.
     assert pay_routes["field_value"].call_count == 2
     writes = _written_fields(pay_routes["fields"])
@@ -814,7 +813,7 @@ async def test_pay_later_button_reply_pays_and_uploads_the_document(
 
     (case,) = _cases(db)
     assert case.state == "DONE"
-    assert case.data.paid_amount == 1295 and case.data.paid_mode == "pay_later"
+    assert case.data.paid_amount == 1528 and case.data.paid_mode == "pay_later"
     done = mailer.to(BD_EMAIL)[-1]
     assert "Payment recorded for Ramesh Patil" in done.subject
     assert TRANSFER_ACK["transactionId"] in done.text
@@ -1450,7 +1449,7 @@ async def test_a_pay_later_report_is_locked_until_the_customer_pays(
     processor, s = dpr_processor
     case = await _pay_later_customer(processor, s, db, mailer)
     (due,) = dues_for(db, MOBILE)
-    assert (due.service_code, due.amount, due.status) == ("DPR_ANALYSIS", 1295, "DUE")
+    assert (due.service_code, due.amount, due.status) == ("DPR_ANALYSIS", 1528, "DUE")
     pay_routes["stored"]["DPR_ANALYSIS_Report"] = "NA"
     writes_before = pay_routes["fields"].call_count
     _finished_report(db, MOBILE)
@@ -1463,7 +1462,9 @@ async def test_a_pay_later_report_is_locked_until_the_customer_pays(
     assert locked.subject.endswith("customer payment due")
     assert "still owes Rs 1,295" in locked.text
     assert f"LAS-PAID%20{case.ref}" in locked.html
-    to_customer = mailer.to("ramesh@example.com")[-1]
+    # To the email on the customer's iWallet record (the vendor read), which may
+    # differ from the one the BD first sent.
+    to_customer = mailer.to(REAL_PERSON["emailAddress"])[-1]
     assert "payment due" in to_customer.subject and "Rs 1,295" in to_customer.text
 
     # The BD confirms the customer paid.

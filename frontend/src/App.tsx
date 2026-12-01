@@ -4,6 +4,8 @@ import { RedirectIfSignedIn, RequireRole, SessionExpiryWatcher } from "@/auth/Au
 import ResetPassword from "@/pages/auth/ResetPassword";
 import SignIn from "@/pages/auth/SignIn";
 import AddCustomer from "@/pages/bd/AddCustomer";
+import BdBilling from "@/pages/bd/BdBilling";
+import BdCustomers from "@/pages/bd/BdCustomers";
 import BdDashboard from "@/pages/bd/BdDashboard";
 import CustomerPreview from "@/pages/bd/CustomerPreview";
 import CustomerBilling from "@/pages/customer/CustomerBilling";
@@ -29,6 +31,8 @@ export default function App() {
         <Route path={paths.customerDashboard} element={<RequireRole role="customer"><CustomerHome /></RequireRole>} />
         <Route path={paths.customerBilling} element={<RequireRole role="customer"><CustomerBilling /></RequireRole>} />
         <Route path={paths.bdDashboard} element={<RequireRole role="bd"><BdDashboard /></RequireRole>} />
+        <Route path={paths.bdCustomers} element={<RequireRole role="bd"><BdCustomers /></RequireRole>} />
+        <Route path={paths.bdBilling} element={<RequireRole role="bd"><BdBilling /></RequireRole>} />
         <Route path={paths.bdAddCustomer} element={<RequireRole role="bd"><AddCustomer /></RequireRole>} />
         <Route path={paths.bdCustomer()} element={<RequireRole role="bd"><CustomerPreview /></RequireRole>} />
         <Route path="*" element={<Navigate to={paths.signIn} replace />} />

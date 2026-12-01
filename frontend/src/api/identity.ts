@@ -22,7 +22,7 @@ export interface LoginInput {
   remember: boolean;
 }
 
-const ROLE_NAMES: Record<Role, string> = { bd: "BD", customer: "Customer" };
+const ROLE_NAMES: Record<Role, string> = { bd: "BA", customer: "Customer" };
 
 /** The account's real role differs from the one chosen on the sign-in screen. No session is stored. */
 export class RoleMismatchError extends Error {
