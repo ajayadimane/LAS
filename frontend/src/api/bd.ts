@@ -114,8 +114,6 @@ export interface CreateCustomerResponse {
   login_user_id: string;
   login: VendorAck | null;
   login_error: StepError | null;
-  /** Shown to the BD once and never stored: it exists nowhere else. */
-  temporary_password: string | null;
   /** The login details were emailed to the customer. */
   credentials_emailed: boolean;
   /** Why not, if they were not. */
@@ -128,7 +126,6 @@ export interface CreateLoginResponse {
   /** The login was already there; its password is unchanged and not returned. */
   already_exists: boolean;
   login: VendorAck | null;
-  temporary_password: string | null;
   /** The login details were emailed to the customer. */
   credentials_emailed: boolean;
   /** Why not, if they were not. */

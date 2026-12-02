@@ -416,7 +416,7 @@ class BdService:
         self, person_id: str, first_name: str, email: str, password: str
     ) -> tuple[bool, str | None]:
         """Email a new login's details to the customer. Never raises: the
-        login exists either way, and the BD still sees the password once."""
+        login exists either way (the BD is told the email failed)."""
         if self._mailer is None or not self._mailer.configured:
             logger.warning(
                 "credentials_mail_skipped person_id=%s reason=not_configured", person_id

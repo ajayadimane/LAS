@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "@/api/client";
 import {
-  normaliseOtpValue, useSendOtp, useVerifyOtp,
+  normaliseOtpValue, useOtpSettings, useSendOtp, useVerifyOtp,
   type OtpChannel, type OtpProof, type OtpPurpose, type SendOtpResponse,
 } from "@/api/otp";
 import { Button } from "@/components/ui/Button";
@@ -37,6 +37,16 @@ export function OtpVerify({
   const [wait, setWait] = useState(0);
   const target = `${personId}|${normaliseOtpValue(channel, value)}`;
   const label = channel === "mobile" ? "mobile number" : "email";
+  const otpSettings = useOtpSettings().data;
+  const sender = channel === "mobile" ? otpSettings?.sms_sender : otpSettings?.email_sender;
+  // Tells the customer which SMS / email to look for.
+  const from = sender ? (
+    <>
+      {" "}It comes {channel === "mobile" ? "by SMS from" : "by email from"}{" "}
+      <span className="font-semibold text-accent-foreground">{sender}</span>
+      {channel === "email" && " (check the spam folder too)"}.
+    </>
+  ) : null;
 
   // A different value or customer: the old session proves nothing about it.
   useEffect(() => {
@@ -111,13 +121,13 @@ export function OtpVerify({
           </Button>
         )}
         {!session && !send.isError && (
-          <p className="text-xs text-muted-foreground">Verify the {label} with a one-time code.</p>
+          <p className="text-xs text-muted-foreground">Verify the {label} with a one-time code.{from}</p>
         )}
       </div>
       {session && !exhausted && (
         <div className="rounded-2xl border border-primary/15 bg-surface p-4">
           <p className="text-xs text-muted-foreground">
-            Enter the {length}-digit OTP sent to <span className="font-semibold text-accent-foreground">{session.sent_to}</span>
+            Enter the {length}-digit OTP sent to <span className="font-semibold text-accent-foreground">{session.sent_to}</span>.{from}
           </p>
           <OtpBoxes length={length} value={code} label={`OTP sent to the ${label}`} disabled={disabled || check.isPending}
             onChange={setCode} onEnter={() => code.length === length && doVerify()} />

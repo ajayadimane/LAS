@@ -76,7 +76,7 @@ def test_a_failed_email_still_creates_the_customer(client, onboarding):
     assert response.status_code == 201
     body = response.json()
     assert body["login_created"] is True
-    assert body["temporary_password"]  # the BD can still pass it on
+    assert "temporary_password" not in body  # never to the BD, even now
     assert body["credentials_emailed"] is False
     assert "could not be emailed" in body["credentials_email_error"]
 
@@ -106,9 +106,10 @@ def test_the_login_retry_emails_the_new_details(client, mailer, vendor, login_ro
     body = client.post("/api/v1/bd/customers/9000000013/login", headers=AUTH).json()
 
     assert body["credentials_emailed"] is True
+    assert "temporary_password" not in body
     (mail,) = mailer.sent
     assert mail.to == "email@nomail.com"
-    assert body["temporary_password"] in mail.text
+    assert json.loads(login_route.calls.last.request.read())["password"] in mail.text
 
 
 def test_the_html_escapes_what_the_bd_typed():

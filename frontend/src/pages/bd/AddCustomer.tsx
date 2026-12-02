@@ -16,7 +16,6 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { StepBadge, Stepper } from "@/components/ui/Stepper";
 import { useToast } from "@/components/ui/Toast";
-import { copyText } from "@/lib/format";
 import { paths } from "@/routes";
 import { ServicesPayment } from "./ServicesPayment";
 
@@ -28,7 +27,7 @@ import { ServicesPayment } from "./ServicesPayment";
  * Shown as a four-step wizard: details, services & payment, uploads, analysis.
  * The step is page state, not in the URL: the temporary password lives only
  * in this page's memory, and a reload of a later step would lose it.
- * The login's temporary password is shown once, here; it is never stored.
+ * The login's password is emailed to the customer only; the BA never sees it.
  * The mobile number and email are each verified by OTP before saving.
  */
 
@@ -96,8 +95,10 @@ export default function AddCustomer() {
 
   const loginReady = !!create.data?.login_created || (createLogin.isSuccess && !createLogin.data.already_exists);
   const loginExisted = !!createLogin.data?.already_exists || create.data?.login_error?.status === 409;
-  const password = createLogin.data?.temporary_password ?? create.data?.temporary_password ?? null;
-  const mailResult = createLogin.data?.temporary_password ? createLogin.data : create.data;
+  // The login made by this page: by the retry if that ran, else by the save.
+  const newLogin = createLogin.data && !createLogin.data.already_exists ? createLogin.data
+    : create.data?.login_created ? create.data : null;
+  const mailResult = newLogin;
   const emailed = mailResult?.credentials_emailed ? form.email_address.trim() : null;
   const emailError = mailResult?.credentials_email_error ?? null;
   const loginUserId = createLogin.data?.login_user_id ?? create.data?.login_user_id ?? personId;
@@ -259,9 +260,9 @@ export default function AddCustomer() {
             </Notice>
           )}
 
-          {password && loginUserId && <Credentials userId={loginUserId} password={password} emailedTo={emailed} emailError={emailError} />}
+          {newLogin && loginUserId && <Credentials userId={loginUserId} emailedTo={emailed} emailError={emailError} />}
 
-          {personId && loginExisted && !password && (
+          {personId && loginExisted && !newLogin && (
             <Notice tone="success">This customer already has a login. Their password is unchanged.</Notice>
           )}
 
@@ -345,40 +346,34 @@ export default function AddCustomer() {
   );
 }
 
-/** The customer's sign-in details. The password exists only in this response. */
-function Credentials({ userId, password, emailedTo, emailError }: {
+/**
+ * The customer's login was created. The password went to the customer by
+ * email only: the BA never sees it (user, 2026-12-02).
+ */
+function Credentials({ userId, emailedTo, emailError }: {
   userId: string;
-  password: string;
   /** Where the details were emailed; null = not emailed. */
   emailedTo: string | null;
   emailError: string | null;
 }) {
-  const toast = useToast();
-  const copy = async () =>
-    toast((await copyText(`User ID: ${userId}\nPassword: ${password}`)) ? "Login details copied" : "Could not copy", "default");
   return (
     <div role="status" className="mt-6 rounded-xl border-2 border-dashed border-primary/40 bg-accent/40 px-4 py-4 text-sm">
       <p className="font-bold">Customer login created</p>
-      {emailedTo ? (
-        <p className="mt-1 flex items-center gap-1.5 text-success-foreground">
-          <Icon name="check" className="h-3.5 w-3.5" /> Login details emailed to {emailedTo}
-        </p>
-      ) : (
-        <p className="mt-1 text-warning-foreground">{emailError ?? "The login details were not emailed."}</p>
-      )}
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
         <dt className="text-muted-foreground">User ID</dt>
         <dd className="font-mono font-semibold">{userId}</dd>
         <dt className="text-muted-foreground">Password</dt>
-        <dd className="break-all font-mono font-semibold">{password}</dd>
+        <dd className="font-mono font-semibold tracking-widest" aria-label="Password hidden">••••••••••••</dd>
       </dl>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button size="sm" variant="outline" className="rounded-lg" onClick={copy}>Copy login details</Button>
-        <p className="text-xs text-muted-foreground">
-          {emailedTo ? "Keep these in case the email doesn't arrive." : "Share these with the customer now."} The
-          password is shown only once and is not stored anywhere.
+      {emailedTo ? (
+        <p className="mt-3 flex items-center gap-1.5 text-success-foreground">
+          <Icon name="check" className="h-3.5 w-3.5" /> The password was emailed to the customer at {emailedTo}.
         </p>
-      </div>
+      ) : (
+        <p className="mt-3 text-warning-foreground">
+          {emailError ?? "The login details were not emailed."} The customer has not received their password.
+        </p>
+      )}
     </div>
   );
 }

@@ -162,6 +162,8 @@ class OtpService:
             code_length=s.otp_length,
             max_attempts=s.otp_max_attempts,
             resend_after_seconds=s.otp_resend_cooldown_seconds,
+            sms_sender=s.otp_sms_sender,
+            email_sender=s.otp_email_sender,
         )
 
     # -- send ----------------------------------------------------------------
