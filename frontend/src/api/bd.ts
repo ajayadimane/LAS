@@ -35,6 +35,9 @@ export interface BdCustomer {
   doc_status: string | null;
   payment_status: string | null;
   payment_mode: string | null;
+  /** Still owed for Pay later services (₹, incl. GST) until the BA confirms receipt; 0 = nothing.
+   * Optional: an older backend does not send it. */
+  amount_due?: number;
 }
 
 export interface BdCustomerList {

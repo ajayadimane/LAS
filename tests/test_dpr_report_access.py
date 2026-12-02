@@ -28,6 +28,7 @@ from app.services.dpr_agentic.jobs import claim, finish, get_run, list_claimable
 from app.services.dpr_agentic.report_store import list_report_versions, store_report
 from app.services.dpr_agentic.schemas import AgentOutput, AnalysisResult
 from tests.conftest import DPR_TEST_DSN, ack, bd_jwt, customer_jwt
+from tests.dpr_fixtures import dpr_pdf
 from tests.test_bd import BY_PERSON_ID, REAL_PERSON
 from tests.test_enrolment import FIELDS
 
@@ -289,7 +290,7 @@ def test_daily_submission_limit_rate_limits_further_uploads(dpr_pg, vendor):
         for i in range(2):
             response = client.put(
                 f"/api/v1/customer/services/GEO_CHECK/document-with-analysis?filename=r{i}.pdf",
-                content=f"doc-{i}".encode(),
+                content=dpr_pdf(tag=f"doc-{i}"),
                 headers={**ME, "Content-Type": "application/pdf"},
             )
             assert response.status_code == 202
@@ -297,7 +298,7 @@ def test_daily_submission_limit_rate_limits_further_uploads(dpr_pg, vendor):
 
         response = client.put(
             "/api/v1/customer/services/GEO_CHECK/document-with-analysis?filename=r3.pdf",
-            content=b"doc-3-over-the-limit",
+            content=dpr_pdf(tag="doc-3-over-the-limit"),
             headers={**ME, "Content-Type": "application/pdf"},
         )
         assert response.status_code == 202
@@ -318,7 +319,8 @@ def test_upload_queues_then_worker_completes_and_report_releases(
     """
     _paid_person(vendor, status="Opted")  # opted + paid + not locked -> can_upload
     vendor.put(FIELDS).mock(return_value=httpx.Response(200, json=ack()))
-    pdf_bytes = b"not a real pdf, inspect_document is stubbed"
+    # A real DPR: the upload check reads it; the worker's parse is stubbed.
+    pdf_bytes = dpr_pdf()
     sha = hashlib.sha256(pdf_bytes).hexdigest()
 
     response = dpr_client.put(

@@ -199,7 +199,14 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   (pool -> `IntegraMain`, `pool_to_main`; never retried) -> `Paid` + `F_TxnId`.
   4xx releases the claim; 5xx/timeout leaves `Processing` and blocks payments
   (`PAYMENT_OUTCOME_UNKNOWN`). Documents: per service, once paid, until
-  approved; base64 JSON in `F_Doc`, 15 MB cap (`DOCUMENT_MAX_BYTES`, user 2026-12-01; sent to the UI as `catalog.uploads`). **Every customer-list call
+  approved; a DPR (service with a report) is refused at upload unless it reads as
+  a DPR and names the customer's registered name -- 409 `DPR_NAME_MISMATCH` /
+  `DPR_NOT_A_DPR` / `DPR_UNREADABLE`, nothing stored or queued; dashboard and
+  email intake alike (`app/services/dpr_agentic/ownership.py`, user 2026-12-01);
+  once queued, the dashboard counts down `DPR_REPORT_ETA_MINUTES` (30) from the
+  report 403's `started_at`, and the intake mail says "ready in about 30 minutes"
+  (user 2026-12-02);
+  base64 JSON in `F_Doc`, 15 MB cap (`DOCUMENT_MAX_BYTES`, user 2026-12-01; sent to the UI as `catalog.uploads`). **Every customer-list call
   returns all custom fields, documents included: move documents to object
   storage (e.g. MinIO) before many customers have them** (only
   `app/services/documents.py` changes). The ₹795 test
@@ -331,6 +338,10 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   "pay to view" mail. Unlock: BD replies `LAS-PAID <ref>` / "customer paid", or dashboard
   `POST /bd/customers/{id}/dues/confirm`; `GET /bd/customers/{id}/dues` and `GET /customer/dues`
   show what is owed. The held PDF is then written on the next worker pass.
+  The BD's customer list and one-customer read carry `amount_due` (same rule,
+  `dues.owed`, one query for the list): the BA dashboard shows those customers
+  as red "Payment pending" (home card, customer list filter, billing, customer
+  page), although Payment_Status says Paid (user 2026-12-02).
   **Pay now QR in emails** (`app/services/intake/upi.py`): the same `upi://pay` link as the
   dashboards (`UpiQr.tsx`), drawn as an inline PNG (`Mail.inline_images`, `cid:upiqr`) in the
   "registered" mail and both report-due mails; id = `INTAKE_PAY_NOW_UPI_ID` (placeholder

@@ -88,6 +88,8 @@ export interface Catalog {
   pricing: Pricing;
   /** Optional: an older backend does not send it (lib/uploads.ts has the default). */
   uploads?: UploadLimits;
+  /** A DPR analysis usually takes this long (optional: an older backend does not send it). */
+  report_eta_minutes?: number;
   services: CatalogService[];
 }
 
@@ -471,7 +473,8 @@ export const useConfirmCustomerPaid = (bdId: string, personId: string) => {
     onSettled: () => {
       // The report endpoints answer differently once unlocked.
       queryClient.invalidateQueries({ queryKey: servicesKey(bdId, personId) });
-      queryClient.invalidateQueries({ queryKey: ["bd", bdId, "customers", personId] });
+      // The list and this customer: their amount due (Payment pending) clears.
+      queryClient.invalidateQueries({ queryKey: ["bd", bdId, "customers"] });
     },
   });
 };

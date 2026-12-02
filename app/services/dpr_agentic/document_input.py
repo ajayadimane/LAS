@@ -13,6 +13,7 @@ module-level names, which its tests patch.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
@@ -41,11 +42,26 @@ class ClassificationNotReady(Exception):
 
 class NeedsVisionFallback(ClassificationNotReady):
     """No usable extracted text, and vision OCR is off, failed, or still
-    didn't produce a confident DPR classification."""
+    didn't produce a confident DPR classification.
+
+    `parser_unavailable`: LiteParse itself failed and vision is off -- nothing
+    was read, and the fault is the host's, not the file's (the upload check
+    answers 503). Same class either way: the worker records the class name
+    as the run's error_code."""
+
+    def __init__(self, message: str, *, parser_unavailable: bool = False) -> None:
+        super().__init__(message)
+        self.parser_unavailable = parser_unavailable
 
 
 class ClassificationReviewRequired(ClassificationNotReady):
-    pass
+    def __init__(
+        self, message: str, *, doc_class: str | None = None,
+        confidence: float | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.doc_class = doc_class
+        self.confidence = confidence
 
 
 @dataclass(frozen=True)
@@ -76,7 +92,10 @@ async def prepare_document(
     ClassificationNotReady) when the document cannot be analysed as a DPR,
     and GeminiAgentError when vision OCR itself fails."""
     try:
-        parsed = inspect(
+        # Blocking (PyMuPDF + the LiteParse subprocess): off the event loop,
+        # so an upload being checked never stalls the API.
+        parsed = await asyncio.to_thread(
+            inspect,
             data,
             filename,
             liteparse=liteparse,
@@ -102,6 +121,10 @@ async def prepare_document(
     )
     if parsed.needs_vision:
         if not settings.dpr_agentic_vision_enabled:
+            if parsed.low_text_pages is None:
+                raise NeedsVisionFallback(
+                    "LiteParse failed; vision is disabled", parser_unavailable=True
+                )
             raise NeedsVisionFallback("no usable extracted text; vision is disabled")
         if parsed.low_text_pages is None:
             # LiteParse itself was unavailable/failed -- no per-page signal
@@ -163,7 +186,9 @@ async def prepare_document(
 
     if doc_class != "DPR" or confidence < DPR_MIN_CONFIDENCE:
         raise ClassificationReviewRequired(
-            f"classified as {doc_class} ({confidence:.2f})"
+            f"classified as {doc_class} ({confidence:.2f})",
+            doc_class=doc_class,
+            confidence=confidence,
         )
     return PreparedDocument(
         pages=[p for p in pages if p["text"].strip()],

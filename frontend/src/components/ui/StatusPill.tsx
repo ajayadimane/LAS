@@ -8,6 +8,8 @@ const tones = {
   info: "border-info-foreground/20 bg-info text-info-foreground",
   neutral: "border-neutral-foreground/15 bg-neutral text-neutral-foreground",
   danger: "border-danger-foreground/20 bg-danger text-danger-foreground",
+  /** Not opted yet (no services). */
+  violet: "border-violet-foreground/20 bg-violet text-violet-foreground",
 };
 
 export type Tone = keyof typeof tones;

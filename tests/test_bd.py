@@ -91,6 +91,7 @@ def test_lists_the_customers_of_the_signed_in_bd(client, vendor):
         "doc_status": None,
         "payment_status": None,
         "payment_mode": None,
+        "amount_due": 0,  # not on Pay later: nothing owed
     }
 
 

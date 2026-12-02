@@ -7,6 +7,7 @@ import { KpiCard } from "@/components/ui/KpiCard";
 import { StatusPill, type Tone } from "@/components/ui/StatusPill";
 import { cn } from "@/lib/cn";
 import { isCustomerPaymentDue } from "@/components/ReportPaymentDue";
+import { AnalysisCountdown } from "@/components/AnalysisCountdown";
 import type { ReactNode } from "react";
 import { inrShort, moneyToRupees, parseFinancialNumber } from "@/lib/format";
 
@@ -19,7 +20,8 @@ const READINESS_COPY: Record<ReportSummary["readiness_status"], { label: string;
 
 /** The 403 "not available yet" body: { detail: { detail, status, reasons } }. */
 interface LockedBody {
-  detail?: { detail?: string; status?: string; reasons?: string[] };
+  /** started_at: when the current analysis started, sent while QUEUED/RUNNING. */
+  detail?: { detail?: string; status?: string; reasons?: string[]; started_at?: string };
 }
 
 /**
@@ -76,6 +78,10 @@ export function ReportSummarySection({
         <p className="mt-0.5 text-xs">Upload the document again to retry. If it fails again, contact support.</p>
       </div>
     );
+  }
+
+  if (summaryError?.status === 403 && locked?.started_at) {
+    return <AnalysisCountdown startedAt={locked.started_at} className="mt-3" />;
   }
 
   if (summaryError?.status === 403) {

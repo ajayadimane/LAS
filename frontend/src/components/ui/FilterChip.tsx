@@ -5,6 +5,7 @@ const tones = {
   info: { on: "border-info-foreground/40 bg-info text-info-foreground ring-2 ring-info-foreground/20", off: "border-info-foreground/20 bg-info/60 text-info-foreground", badge: "bg-card" },
   warning: { on: "border-warning-foreground/40 bg-warning text-warning-foreground ring-2 ring-warning-foreground/20", off: "border-warning-foreground/20 bg-warning/60 text-warning-foreground", badge: "bg-card" },
   danger: { on: "border-danger-foreground/40 bg-danger text-danger-foreground ring-2 ring-danger-foreground/20", off: "border-danger-foreground/20 bg-danger/60 text-danger-foreground", badge: "bg-card" },
+  violet: { on: "border-violet-foreground/40 bg-violet text-violet-foreground ring-2 ring-violet-foreground/20", off: "border-violet-foreground/20 bg-violet/60 text-violet-foreground", badge: "bg-card" },
 };
 
 interface FilterChipProps {

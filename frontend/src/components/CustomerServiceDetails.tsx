@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { downloadMyDocument, useMyDues, useUploadMyDocument, useUploadMyDocumentForAnalysis } from "@/api/customer";
 import { dueCode, type CustomerService, type Pricing } from "@/api/services";
+import { useReportEtaMinutes } from "@/components/AnalysisCountdown";
 import { CustomerAnalysisReport } from "@/components/CustomerAnalysisReport";
 import { Button } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -11,7 +12,7 @@ import { isGuaranteed, readPaymentMode } from "@/lib/customerStatus";
 import { inr } from "@/lib/format";
 import { gstText, paidMode } from "@/lib/pricing";
 import { serviceIcon } from "@/lib/serviceIcons";
-import { acceptAttr, fileProblem, formatsLabel, sizeLabel, useUploadLimits } from "@/lib/uploads";
+import { DPR_CHECKING, acceptAttr, fileProblem, formatsLabel, sizeLabel, useUploadLimits } from "@/lib/uploads";
 
 /**
  * Everything about one of the customer's own services in one place: what was
@@ -73,6 +74,7 @@ export function useServiceDocument(s: CustomerService) {
   const upload = s.analysed ? analysed : plain;
   const [opening, setOpening] = useState(false);
   const limits = useUploadLimits();
+  const etaMinutes = useReportEtaMinutes();
   const onFile = (file: File | undefined) => {
     if (!file) return;
     const problem = fileProblem(file, limits);
@@ -89,7 +91,7 @@ export function useServiceDocument(s: CustomerService) {
         if (res.wallet_storage_status === "FAILED") {
           toast(`${file.name} could not be saved. Please try again.`, "default");
         } else if (res.analysis_status === "QUEUED") {
-          toast(`${file.name} uploaded: analysis started`, "success");
+          toast(`${file.name} uploaded: analysis started. Your report will be ready in about ${etaMinutes} minutes.`, "success");
         } else if (res.analysis_status === "RATE_LIMITED") {
           toast(`${file.name} uploaded. Today's analysis limit is reached; please try again tomorrow.`, "default");
         } else {
@@ -118,7 +120,7 @@ export function UploadButton({ service, className, label = "Upload" }: { service
     <span className="inline-flex flex-col gap-1">
       <label className={cn("inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90",
         upload.isPending && "pointer-events-none opacity-60", className)}>
-        <Icon name="upload" /> {upload.isPending ? "Uploading…" : label}
+        <Icon name="upload" /> {upload.isPending ? (service.analysed ? DPR_CHECKING : "Uploading…") : label}
         <input type="file" accept={acceptAttr(limits.allowed_types)} className="sr-only" disabled={upload.isPending}
           onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
       </label>
@@ -200,6 +202,7 @@ const toneBox: Record<Tone, string> = {
   info: "border-info-foreground/20 bg-info/60 text-info-foreground",
   neutral: "border-border bg-muted/60 text-foreground",
   danger: "border-danger-foreground/20 bg-danger/60 text-danger-foreground",
+  violet: "border-violet-foreground/20 bg-violet/60 text-violet-foreground",
 };
 
 export function CustomerServiceDetails({ service, pricing, open, onClose, initialTab = "overview" }: {

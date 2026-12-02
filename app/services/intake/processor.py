@@ -44,6 +44,8 @@ from app.services.dues import is_owed, outstanding, requeue_report_sync
 from app.services.dues import settle as dues_settle
 from app.services.enrolment import (
     DocumentNotAllowedError,
+    DprCheckUnavailableError,
+    DprNotAcceptedError,
     EnrolmentService,
     PaymentNotAllowedError,
     PaymentOutcomeUnknownError,
@@ -83,6 +85,7 @@ class IntakeProcessor:
         admin: AdminSession,
         mailer: Mailer,
         dpr_engine=None,
+        gemini_http=None,
     ) -> None:
         assert settings.intake_encryption_key is not None
         self._engine = engine
@@ -96,6 +99,9 @@ class IntakeProcessor:
         # The DPR job registry (app/services/dpr_agentic/jobs.py); None = no
         # analysis is queued for emailed documents.
         self._dpr_engine = dpr_engine
+        # For the upload-time DPR check's OCR of scanned pages (ownership.py);
+        # None = a scanned emailed DPR cannot be checked here.
+        self._gemini_http = gemini_http
         self._session = IntakeVendorSession(client, settings)
 
     async def _db(self, fn, *args, **kwargs):
@@ -1058,6 +1064,7 @@ class IntakeProcessor:
         names = {s.code: s.name for s in self._settings.services}
         picked: dict[str, CaseDocument] = {}
         not_uploaded: list[str] = []
+        person = values = None
         for d in documents:
             if not d.has_content:
                 why = d.omitted_reason or "not accepted"
@@ -1095,6 +1102,29 @@ class IntakeProcessor:
             if data is None:
                 not_uploaded.append(f"{d.filename} - not received")
                 continue
+            check_note = ""
+            if self._analysed(code):
+                if person is None:
+                    try:
+                        person, values = await self._enrolment._person_and_values(  # noqa: SLF001
+                            person_id, bd_id, ctx
+                        )
+                    except VendorError as exc:
+                        not_uploaded.append(
+                            f"{d.filename} - {error_details(exc)['message']}"
+                        )
+                        continue
+                try:
+                    await self._check_dpr(person_id, person, d, data)
+                except DprNotAcceptedError as exc:
+                    # The same refusal as a dashboard upload: not stored.
+                    not_uploaded.append(f"{d.filename} - {exc}")
+                    continue
+                except DprCheckUnavailableError:
+                    check_note = (
+                        " - the DPR could not be checked right now, so its analysis "
+                        "was not started; upload it from the dashboard to start it"
+                    )
             try:
                 await self._enrolment.upload_document(
                     person_id,
@@ -1109,12 +1139,52 @@ class IntakeProcessor:
             except VendorError as exc:
                 not_uploaded.append(f"{d.filename} - {error_details(exc)['message']}")
                 continue
-            note = await self._queue_analysis(person_id, bd_id, code, d, data, ctx)
+            note = check_note or await self._queue_analysis(
+                person_id, bd_id, code, d, data, ctx, values=values
+            )
             uploaded.append(f"{d.filename} ({names.get(code, code)}){note}")
         return uploaded, not_uploaded
 
+    def _analysed(self, code: str) -> bool:
+        """An emailed document for `code` gets its DPR analysis queued."""
+        s = self._settings
+        return (
+            code in s.intake_analyse_services
+            and s.dpr_agentic_enabled
+            and bool(s.dpr_agentic_gemini_api_key)
+        )
+
+    async def _check_dpr(self, person_id: str, person, d: CaseDocument, data: bytes):
+        """ownership.validate_dpr_upload, as for a dashboard upload."""
+        from app.services.dpr_agentic.document_queue import gemini_for_upload_check
+        from app.services.dpr_agentic.ownership import validate_dpr_upload
+
+        gemini = (
+            gemini_for_upload_check(self._gemini_http, self._settings)
+            if self._gemini_http is not None
+            else None  # a text DPR needs no OCR; a scan answers "unavailable"
+        )
+        await validate_dpr_upload(
+            data,
+            d.filename,
+            person_id=person_id,
+            first_name=person.first_name,
+            last_name=person.last_name,
+            settings=self._settings,
+            gemini=gemini,
+            engine=self._dpr_engine,
+        )
+
     async def _queue_analysis(
-        self, person_id: str, bd_id: str, code: str, d: CaseDocument, data: bytes, ctx
+        self,
+        person_id: str,
+        bd_id: str,
+        code: str,
+        d: CaseDocument,
+        data: bytes,
+        ctx,
+        *,
+        values: dict[str, str] | None = None,
     ) -> str:
         """Queue the DPR analysis of an emailed document, exactly as a
         dashboard upload with analysis does. Returns a note for the BD."""
@@ -1125,7 +1195,8 @@ class IntakeProcessor:
             return " - DPR analysis is not available right now"
         try:
             svc = self._enrolment._service(code)  # noqa: SLF001
-            values = await self._enrolment._values(person_id, bd_id, ctx)  # noqa: SLF001
+            if values is None:
+                values = await self._enrolment._values(person_id, bd_id, ctx)  # noqa: SLF001
             status, run_id = await asyncio.to_thread(
                 queue_analysis,
                 self._dpr_engine,
@@ -1148,7 +1219,8 @@ class IntakeProcessor:
             person_id,
         )
         return {
-            "QUEUED": " - DPR analysis started; the report appears on the dashboard",
+            "QUEUED": " - DPR analysis started; the report will be ready in about "
+            f"{s.dpr_report_eta_minutes} minutes on the dashboard",
             "RATE_LIMITED": " - DPR analysis not started: today's limit for this "
             "customer is reached; start it from the dashboard tomorrow",
             "ALREADY_ANALYSED": " - this DPR was already analysed; its report is "

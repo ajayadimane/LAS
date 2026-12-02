@@ -35,6 +35,7 @@ from tests.conftest import (
     error_envelope,
     make_jwt,
 )
+from tests.dpr_fixtures import dpr_pdf
 from tests.test_bd import BY_PERSON_ID, REAL_PERSON
 from tests.test_enrolment import FIELD_VALUE, FIELDS, TRANSFER, TRANSFER_ACK
 
@@ -709,7 +710,7 @@ async def test_a_reply_without_changes_does_not_retry_a_refused_case(
 # --- Phase 2: the payment reply, payment and documents ---------------------------
 
 
-DPR_PDF = b"%PDF-1.4 the customer's DPR"
+DPR_PDF = dpr_pdf()
 
 
 def _with_dpr(event: IntakeEvent) -> IntakeEvent:
@@ -1186,7 +1187,10 @@ async def test_an_emailed_dpr_gets_its_analysis_queued(
     # The bank and project from the first email travel with it.
     context = load_staged_project_context(db, str(run.run_id), DPR_KEY.encode())
     assert context == {"bank_name": "SBI", "project_name": "Dairy unit"}
-    assert "DPR analysis started" in mailer.to(BD_EMAIL)[-1].text
+    assert (
+        "DPR analysis started; the report will be ready in about 30 minutes"
+        in mailer.to(BD_EMAIL)[-1].text
+    )
 
 
 async def test_a_dpr_attached_to_the_first_email_is_analysed_after_payment(
@@ -1223,6 +1227,30 @@ async def test_the_daily_analysis_limit_is_respected(
         await _receive(processor, processor._settings, event)
     assert len(_runs(db)) == 1
     assert "today's limit for this customer is reached" in mailer.to(BD_EMAIL)[-1].text
+
+
+async def test_an_emailed_dpr_naming_someone_else_is_not_stored(
+    dpr_processor, db, mailer, pay_routes
+):
+    """The same upload-time check as the dashboard (ownership.py): the BD is
+    told why, and the file is neither written to the wallet nor queued."""
+    processor, s = dpr_processor
+    await _paid_customer(processor, s, db, mailer)
+    writes_before = len(pay_routes["fields"].calls)
+    other = dpr_pdf(applicant="Suresh Patil")
+    event = _with_dpr(_about(MOBILE, "SUBMIT_DOCUMENT"))
+    event.attachments[0].content_base64 = _b64.b64encode(other).decode()
+    event.attachments[0].size_bytes = len(other)
+    event.attachments[0].sha256 = _hashlib.sha256(other).hexdigest()
+    await _receive(processor, s, event)
+
+    text_ = mailer.to(BD_EMAIL)[-1].text
+    assert "dpr.pdf - This DPR does not mention Kunal B" in text_
+    assert _runs(db) == []
+    assert not any(
+        "DPR_Analysis_Doc" in f
+        for f in _written_fields(pay_routes["fields"])[writes_before:]
+    )
 
 
 async def test_without_dpr_analysis_the_document_is_still_stored(

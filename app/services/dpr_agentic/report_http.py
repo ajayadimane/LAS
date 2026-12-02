@@ -38,14 +38,18 @@ NO_STORE = {"Cache-Control": "private, no-store"}
 
 
 def _not_released(run: dict, decision) -> HTTPException:
-    return HTTPException(
-        status.HTTP_403_FORBIDDEN,
-        {
-            "detail": "The report is not available yet.",
-            "status": run["status"],
-            "reasons": list(decision.reasons),
-        },
-    )
+    body = {
+        "detail": "The report is not available yet.",
+        "status": run["status"],
+        "reasons": list(decision.reasons),
+    }
+    # While it is being analysed: when this analysis started (the run's
+    # created_at, reset when a failed run is requeued), so the dashboard can
+    # count down DPR_REPORT_ETA_MINUTES from it.
+    started = run.get("created_at")
+    if run["status"] in ("QUEUED", "RUNNING") and started is not None:
+        body["started_at"] = started.isoformat()
+    return HTTPException(status.HTTP_403_FORBIDDEN, body)
 
 
 async def resolve_report(

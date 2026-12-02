@@ -16,6 +16,8 @@
   --success: 0.93 0.06 160; --success-foreground: 0.45 0.1 160;
   --neutral: 0.945 0.006 250; --neutral-foreground: 0.5 0.02 250;
   --danger: 0.95 0.03 15; --danger-foreground: 0.52 0.17 20;
+  /* Not opted yet (no services): violet, the one hue no other status uses. */
+  --violet: 0.945 0.035 300; --violet-foreground: 0.48 0.14 300;
   /* Mint fill for inputs and tinted panels (Figma redesign). */
   --surface: 0.965 0.012 165;
   color-scheme: light;
@@ -35,6 +37,7 @@
     --success: 0.3 0.06 160; --success-foreground: 0.85 0.1 160;
     --neutral: 0.28 0.02 255; --neutral-foreground: 0.75 0.02 250;
     --danger: 0.3 0.07 20; --danger-foreground: 0.85 0.09 20; --surface: 0.25 0.03 200;
+    --violet: 0.3 0.06 300; --violet-foreground: 0.85 0.08 300;
     color-scheme: dark;
   }
 }
@@ -52,6 +55,7 @@
   --success: 0.3 0.06 160; --success-foreground: 0.85 0.1 160;
   --neutral: 0.28 0.02 255; --neutral-foreground: 0.75 0.02 250;
     --danger: 0.3 0.07 20; --danger-foreground: 0.85 0.09 20; --surface: 0.25 0.03 200;
+    --violet: 0.3 0.06 300; --violet-foreground: 0.85 0.08 300;
   color-scheme: dark;
 }
 

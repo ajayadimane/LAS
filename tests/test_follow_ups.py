@@ -16,6 +16,7 @@ from app.main import create_app
 from app.services.dpr_agentic.jobs import claim, finish, get_run, list_claimable
 from app.services.dues import due_status, record_dues, settle
 from tests.conftest import ack, bd_jwt
+from tests.dpr_fixtures import dpr_pdf
 from tests.test_bd import BY_PERSON_ID, REAL_PERSON
 from tests.test_dpr_report_access import (  # noqa: F401 - fixtures
     BD_AUTH,
@@ -30,8 +31,8 @@ from tests.test_enrolment import FIELDS, TRANSFER, TRANSFER_ACK
 
 BASE = f"/api/v1/bd/customers/{PID}"
 LOGIN = "/IdentityAccessMgmt/user/login"
-ORIGINAL = b"%PDF-1.4 original DPR"
-REVISED = b"%PDF-1.4 revised DPR"
+ORIGINAL = dpr_pdf(tag="original DPR")
+REVISED = dpr_pdf(tag="revised DPR")
 PDF = {"Content-Type": "application/pdf"}
 READY = {"DPR_Analysis": "Report ready", "DPR_Analysis_Payment": "Paid"}
 CORRECTED = json.dumps(

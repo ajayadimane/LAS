@@ -185,6 +185,10 @@ A missing amount is `null`, never `0`.
 `GET /api/v1/bd/customers`. No body. Returns `{ broker_id, count, customers: [...] }`.
 Each customer has their details, opted `services`, pending `requests` and
 the payment and document summary.
+`amount_due` (whole rupees, incl. GST) is what the customer still owes for Pay
+later services until you confirm receipt (`POST .../dues/confirm`); above 0 the
+dashboard shows **Payment pending** in red, although `payment_status` says
+`Paid` (the pool paid). Endpoint 9 carries it too.
 
 ### 8. Add a customer
 `POST /api/v1/bd/customers`. Returns `201`.
@@ -410,6 +414,29 @@ curl -X PUT "http://localhost:8000/api/v1/bd/customers/9000000903/services/DPR_A
 - **When it's allowed:** only once the service is paid, and only until it is
   approved (`Approved` or `Report ready` lock it).
 - **Replacing:** a new upload replaces the earlier document.
+- **With analysis:** `PUT .../services/{code}/document-with-analysis?filename=...`
+  (BD) or `PUT /api/v1/customer/services/{code}/document-with-analysis?...`
+  (customer) stores the document and queues its DPR analysis (`202`,
+  `analysis_status`). For a service with a DPR report (DPR Analysis, DPR
+  Reanalysis) the DPR is **checked first** and refused unless it reads as a DPR
+  and names the customer's registered name (first + last name, in either order;
+  a middle name or an initial is fine). A refused DPR is not stored or queued:
+
+  | Status | `error.code` | Why |
+  |---|---|---|
+  | 409 | `DPR_NAME_MISMATCH` | the DPR does not mention the customer's registered name |
+  | 409 | `DPR_NOT_A_DPR` | the file does not read as a DPR (e.g. a PAN card) |
+  | 409 | `DPR_UNREADABLE` | password-protected, damaged, or a scan while OCR is off |
+  | 503 | `DPR_CHECK_UNAVAILABLE` | the check itself cannot run now; try again |
+
+  `error.message` is written to be shown as is. A scanned DPR is OCR'd during
+  the upload (needs `DPR_AGENTIC_VISION_ENABLED`), so the call can take up to
+  about a minute. `DPR_UPLOAD_OWNERSHIP_CHECK=false` turns the check off.
+- **While it is analysed:** the report endpoints answer `403` with
+  `detail.status` `QUEUED`/`RUNNING` and `detail.started_at` (ISO time the
+  analysis started). The catalogue (`GET /api/v1/services`) sends
+  `report_eta_minutes` (`DPR_REPORT_ETA_MINUTES`, 30): the dashboard counts
+  down from `started_at`.
 
 ### 19. Download a service document
 `GET /api/v1/bd/customers/{person_id}/services/{code}/document`. No body.

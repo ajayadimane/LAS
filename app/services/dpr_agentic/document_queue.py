@@ -7,6 +7,8 @@ analysis) -- same gate, same staging, same rate limit. Never runs analysis
 inline; scripts/dpr_worker.py picks it up later.
 
 Raises UnknownServiceError / CustomerNotFoundError / DocumentNotAllowedError
+(its subclass DprNotAcceptedError when the DPR itself is refused: unreadable,
+not a DPR, or not the customer's -- see ownership.py) / DprCheckUnavailableError
 from app.services.enrolment, exactly like the plain (non-analysis) upload
 endpoints -- the caller catches them the same way it already does for every
 other route in app/api/v1/customer.py and app/api/v1/bd.py.
@@ -136,6 +138,36 @@ def queue_analysis(
     return "QUEUED", run_id
 
 
+def gemini_for_upload_check(http_client, settings: Settings):
+    """The Gemini client the upload check OCRs scanned pages with: the
+    worker's model, so the worker reuses the cached page text."""
+    from app.services.dpr_agentic.gemini import GeminiAgentClient
+
+    return GeminiAgentClient(
+        http_client,
+        settings.dpr_agentic_gemini_api_key.get_secret_value(),
+        settings.dpr_agentic_gemini_model,
+    )
+
+
+async def check_dpr_upload(
+    request: Request, file: StoredFile, person_id: str, person, settings: Settings
+) -> None:
+    """ownership.validate_dpr_upload for a dashboard upload."""
+    from app.services.dpr_agentic.ownership import validate_dpr_upload
+
+    await validate_dpr_upload(
+        file.data,
+        file.name,
+        person_id=person_id,
+        first_name=person.first_name,
+        last_name=person.last_name,
+        settings=settings,
+        gemini=gemini_for_upload_check(request.app.state.gemini_http_client, settings),
+        engine=request.app.state.dpr_engine,
+    )
+
+
 async def upload_and_queue_analysis(
     request: Request,
     filename: str,
@@ -156,7 +188,9 @@ async def upload_and_queue_analysis(
     # Validate eligibility before spending any effort on an unauthorized or
     # unpaid service. Existing API is the authority.
     svc = service._service(code)  # noqa: SLF001 - UnknownServiceError
-    values = await service._values(person_id, broker_id, ctx)  # noqa: SLF001
+    person, values = await service._person_and_values(  # noqa: SLF001
+        person_id, broker_id, ctx
+    )
     view = service._view(values, svc)  # noqa: SLF001
     if not view.can_upload:
         raise DocumentNotAllowedError("Document upload is not currently authorized")
@@ -174,6 +208,16 @@ async def upload_and_queue_analysis(
             raise DocumentNotAllowedError(
                 "This exact DPR was analysed already. Upload the revised DPR."
             )
+
+    # Is this DPR readable, a DPR, and the customer's own? Checked before the
+    # Wallet write and the queue, so a refused file is neither stored nor
+    # counted against the daily cap (DprNotAcceptedError -> 409 with reason;
+    # DprCheckUnavailableError -> 503). Only for a service whose document is
+    # a DPR analysed into a report (DPR Analysis, DPR Reanalysis): the BD
+    # dashboard sends every service's upload here, Doc Verification's
+    # quotation included.
+    if svc.reports:
+        await check_dpr_upload(request, file, person_id, person, settings)
 
     # A Wallet failure must never block analysis of the bytes we already
     # have in hand.

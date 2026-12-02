@@ -173,6 +173,7 @@ def start_intake_worker(app: FastAPI, settings: Settings):
         app.state.admin_session,
         app.state.mailer,
         dpr_engine=app.state.dpr_engine,
+        gemini_http=app.state.gemini_http_client,
     )
     worker = IntakeWorker(processor, settings.intake_poll_seconds)
     worker.start()
