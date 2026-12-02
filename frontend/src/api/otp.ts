@@ -12,6 +12,10 @@ export interface OtpSettings {
   code_length: number;
   max_attempts: number;
   resend_after_seconds: number;
+  /** SMS sender id the OTP comes from; empty = not shown. */
+  sms_sender?: string;
+  /** Email address the OTP comes from; empty = not shown. */
+  email_sender?: string;
 }
 
 export interface SendOtpInput {

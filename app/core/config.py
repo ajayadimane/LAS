@@ -431,6 +431,11 @@ class Settings(BaseSettings):
     otp_proof_ttl_seconds: int = 1800
     # Minimum gap between two OTPs to the same mobile or email.
     otp_resend_cooldown_seconds: int = 30
+    # Who the OTP comes from, shown next to the OTP step so the customer knows
+    # which SMS / email to look for (user, 2026-12-02). Display only: the OTP
+    # service picks the real sender. Empty = not shown.
+    otp_sms_sender: str = "TM-INTPDS-S"
+    otp_email_sender: str = "noreply.report@integramicro.co.in"
 
     # --- Customer onboarding (POST /api/v1/bd/customers) -------------------
     # The person's business group (not the IAM groupName) and the tag of the

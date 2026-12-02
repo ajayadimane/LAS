@@ -115,6 +115,8 @@ def test_settings_tell_the_dashboard_the_rules(client):
         "code_length": 6,
         "max_attempts": 3,
         "resend_after_seconds": 30,
+        "sms_sender": "TM-INTPDS-S",
+        "email_sender": "noreply.report@integramicro.co.in",
     }
 
 

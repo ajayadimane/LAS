@@ -66,3 +66,9 @@ class OtpSettings(BaseModel):
     code_length: int
     max_attempts: int
     resend_after_seconds: int
+    sms_sender: str = Field(
+        "", description="Sender id the SMS OTP arrives from (empty = unknown)."
+    )
+    email_sender: str = Field(
+        "", description="Address the email OTP arrives from (empty = unknown)."
+    )

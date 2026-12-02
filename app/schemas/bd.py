@@ -141,9 +141,9 @@ class StepError(BaseModel):
 
 
 TEMPORARY_PASSWORD_DESCRIPTION = (
-    "The customer's generated password, returned only here and only once: it "
-    "is not stored anywhere. Hand it to the customer (mail/SMS delivery is not "
-    "built yet). Null when no login was created by this call."
+    "The customer's generated password. Internal only: it is emailed to the "
+    "customer and never sent to the dashboard, so the BD never sees it (user, "
+    "2026-12-02). Not stored anywhere."
 )
 
 
@@ -167,7 +167,7 @@ class CreateCustomerResponse(BaseModel):
     login: VendorAck | None = None
     login_error: StepError | None = None
     temporary_password: str | None = Field(
-        default=None, description=TEMPORARY_PASSWORD_DESCRIPTION
+        default=None, description=TEMPORARY_PASSWORD_DESCRIPTION, exclude=True
     )
     credentials_emailed: bool = Field(
         default=False,
@@ -187,7 +187,7 @@ class CreateLoginResponse(BaseModel):
     )
     login: VendorAck | None = None
     temporary_password: str | None = Field(
-        default=None, description=TEMPORARY_PASSWORD_DESCRIPTION
+        default=None, description=TEMPORARY_PASSWORD_DESCRIPTION, exclude=True
     )
     credentials_emailed: bool = Field(
         default=False,

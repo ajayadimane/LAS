@@ -182,25 +182,28 @@ def test_creates_the_customers_login_with_a_generated_password(
     assert body["login_created"] is True
     assert body["login_user_id"] == "9000000013"
     assert body["login"]["transaction_id"] == "7345430166900109312"
-    # The BD gets exactly the password the vendor was given.
-    assert body["temporary_password"] == password
+    # The password goes to the customer by email only; the BD never gets it
+    # (user, 2026-12-02).
+    assert "temporary_password" not in body
+    assert password not in response.text
     assert len(password) == 12
 
 
-def test_each_customer_gets_a_different_password(client, vendor):
+def test_each_customer_gets_a_different_password(client, vendor, login_route):
     vendor.post(REGISTER).mock(return_value=httpx.Response(201, json={}))
     vendor.post(WALLET).mock(return_value=httpx.Response(201, json={}))
-    first = client.post("/api/v1/bd/customers", json=FORM, headers=AUTH).json()
-    second = client.post("/api/v1/bd/customers", json=FORM, headers=AUTH).json()
-    assert first["temporary_password"] != second["temporary_password"]
+    client.post("/api/v1/bd/customers", json=FORM, headers=AUTH)
+    first = _body(login_route)["password"]
+    client.post("/api/v1/bd/customers", json=FORM, headers=AUTH)
+    assert _body(login_route)["password"] != first
 
 
-def test_the_password_never_reaches_the_logs(client, vendor, caplog):
+def test_the_password_never_reaches_the_logs(client, vendor, caplog, login_route):
     vendor.post(REGISTER).mock(return_value=httpx.Response(201, json={}))
     vendor.post(WALLET).mock(return_value=httpx.Response(201, json={}))
     with caplog.at_level(logging.DEBUG):
-        body = client.post("/api/v1/bd/customers", json=FORM, headers=AUTH).json()
-    assert body["temporary_password"] not in caplog.text
+        client.post("/api/v1/bd/customers", json=FORM, headers=AUTH)
+    assert _body(login_route)["password"] not in caplog.text
 
 
 def test_a_missing_last_name_is_sent_as_na(client, vendor, login_route):
@@ -224,7 +227,7 @@ def test_a_failed_login_still_reports_the_customer_as_registered(client, vendor)
     body = response.json()
     assert body["wallet_opened"] is True
     assert body["login_created"] is False
-    assert body["temporary_password"] is None
+    assert "temporary_password" not in body
     assert body["login_error"]["status"] == 502
     assert login.call_count == 1  # a write: never retried
 
@@ -248,7 +251,7 @@ def test_an_existing_login_is_not_reported_as_created(client, vendor):
     )
     body = client.post("/api/v1/bd/customers", json=FORM, headers=AUTH).json()
     assert body["login_created"] is False
-    assert body["temporary_password"] is None
+    assert "temporary_password" not in body
     assert body["login_error"]["code"] == "USER_ALREADY_EXISTS"
 
 
@@ -378,7 +381,8 @@ def test_create_login_retry_uses_the_person_record(client, vendor, login_route):
     sent = _body(login_route)
     body = response.json()
     assert body["already_exists"] is False
-    assert body["temporary_password"] == sent["password"]
+    assert "temporary_password" not in body
+    assert sent["password"] not in response.text
     assert (sent["userName"], sent["firstName"], sent["email"]) == (
         "9000000013",
         "Kunal",
@@ -398,7 +402,6 @@ def test_create_login_retry_treats_409_as_existing(client, vendor):
         "login_user_id": "9000000013",
         "already_exists": True,
         "login": None,
-        "temporary_password": None,
         "credentials_emailed": False,
         "credentials_email_error": None,
     }
