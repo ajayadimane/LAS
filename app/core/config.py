@@ -215,7 +215,13 @@ class Settings(BaseSettings):
     dpr_gemini_price_output_per_mtok_usd: float | None = Field(default=None, ge=0)
     dpr_gemini_price_cached_input_per_mtok_usd: float | None = Field(default=None, ge=0)
     dpr_gemini_price_search_per_1k_usd: float | None = Field(default=None, ge=0)
-    # Optional: also store each run's cost in rupees at this rate.
+    # Each run's cost in rupees too (app/clients/fx_client.py): the live
+    # USD->INR reference rate from this feed (empty = off), refreshed every
+    # REFRESH_HOURS by the DPR worker; if the feed has not answered for
+    # MAX_AGE_HOURS, the fixed DPR_USD_TO_INR (unset = no rupee cost).
+    dpr_usd_to_inr_source_url: str = ""
+    dpr_usd_to_inr_refresh_hours: float = Field(default=24.0, gt=0)
+    dpr_usd_to_inr_max_age_hours: float = Field(default=72.0, gt=0)
     dpr_usd_to_inr: float | None = Field(default=None, gt=0)
 
     # Deterministic Section 9 financial engine (cam_financial_engine.py,
