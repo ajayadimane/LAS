@@ -630,6 +630,19 @@ class Settings(BaseSettings):
     # Submitted lead details are emailed here (the LAS Admin).
     intake_lead_notify_email: str | None = None
 
+    # --- Feedback & grievance (customer dashboard; user, 2026-12-02) --------
+    # Grievances are emailed here to be acted on. Unset = still stored, no
+    # mail (a warning is logged).
+    support_center_email: str | None = None
+    # Resolve-by time per priority, in hours from submission.
+    grievance_sla_hours_urgent: float = Field(default=4.0, gt=0)
+    grievance_sla_hours_high: float = Field(default=24.0, gt=0)
+    grievance_sla_hours_normal: float = Field(default=72.0, gt=0)
+    # One optional attachment (PDF/PNG/JPG) per submission.
+    feedback_attachment_max_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
+    # Submissions (feedback + grievances) one customer may make per day.
+    feedback_daily_limit: int = Field(default=10, gt=0)
+
     @field_validator("intake_bd_senders")
     @classmethod
     def _lower_case_senders(cls, v: dict[str, str]) -> dict[str, str]:

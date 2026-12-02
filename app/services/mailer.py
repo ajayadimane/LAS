@@ -42,6 +42,11 @@ class Mail:
     auto_submitted: bool = False
     # Inline PNGs the HTML refers to as <img src="cid:NAME"> (the UPI QR).
     inline_images: tuple[tuple[str, bytes], ...] = ()
+    # Where the recipient's reply goes, if not to us (a grievance mail to
+    # support replies to the customer).
+    reply_to: str | None = None
+    # Files attached to the mail: (filename, MIME type, bytes).
+    attachments: tuple[tuple[str, str, bytes], ...] = ()
 
 
 class Mailer:
@@ -86,6 +91,8 @@ class Mailer:
             refs.append(mail.in_reply_to)
         if refs:
             message["References"] = " ".join(refs[-20:])
+        if mail.reply_to:
+            message["Reply-To"] = mail.reply_to
         if mail.auto_submitted:
             message["Auto-Submitted"] = "auto-replied"
         message.set_content(mail.text)
@@ -94,6 +101,14 @@ class Mailer:
             html_part = message.get_body(preferencelist=("html",))
             for name, png in mail.inline_images:
                 html_part.add_related(png, "image", "png", cid=f"<{name}>")
+        for filename, content_type, data in mail.attachments:
+            maintype, _, subtype = content_type.partition("/")
+            message.add_attachment(
+                data,
+                maintype=maintype or "application",
+                subtype=subtype or "octet-stream",
+                filename=filename,
+            )
         return message
 
     def _send_sync(self, message: EmailMessage) -> None:

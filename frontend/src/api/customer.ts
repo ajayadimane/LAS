@@ -140,3 +140,94 @@ export const useMyServiceReportAnnexures = (code: string, enabled: boolean) =>
 /** What I still owe for services my BD paid by Pay later; my report stays locked until my BD confirms I paid. */
 export const useMyDues = () =>
   useQuery({ queryKey: ["customer", "dues"], queryFn: () => api.get<Dues>("customer/dues") });
+
+// --- Feedback & grievance. Mirrors app/schemas/feedback.py. ---------------
+
+export type FeedbackKind = "feedback" | "grievance";
+export type GrievancePriority = "URGENT" | "HIGH" | "NORMAL";
+export type FeedbackStatus = "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
+
+export interface FeedbackCategory {
+  code: string;
+  label: string;
+  /** Grievance categories only: the priority before "blocking" raises it. */
+  priority: GrievancePriority | null;
+}
+
+export interface FeedbackOptions {
+  feedback_areas: FeedbackCategory[];
+  grievance_categories: FeedbackCategory[];
+  /** Resolve-by hours per priority. */
+  sla_hours: Record<GrievancePriority, number>;
+  attachment_max_bytes: number;
+  attachment_types: string[];
+  message_max: number;
+  grievance_message_min: number;
+  subject_max: number;
+}
+
+export interface FeedbackInput {
+  kind: FeedbackKind;
+  category: string;
+  service_code?: string | null;
+  rating?: number | null;
+  subject?: string | null;
+  message: string;
+  blocking?: boolean;
+  preferred_contact?: "phone" | "email" | null;
+  attachment?: { filename: string; content_type: string; data_base64: string } | null;
+  confirm_accurate?: boolean;
+}
+
+export interface FeedbackReceipt {
+  ticket_ref: string;
+  kind: FeedbackKind;
+  priority: GrievancePriority | null;
+  due_at: string | null;
+  status: FeedbackStatus;
+  support_notified: boolean;
+  acknowledgement_emailed: boolean;
+}
+
+export interface FeedbackItem {
+  ticket_ref: string;
+  kind: FeedbackKind;
+  category: string;
+  category_label: string;
+  service_code: string | null;
+  rating: number | null;
+  subject: string | null;
+  message: string;
+  priority: GrievancePriority | null;
+  blocking: boolean;
+  status: FeedbackStatus;
+  due_at: string | null;
+  created_at: string;
+  has_attachment: boolean;
+  attachment_name: string | null;
+}
+
+const myFeedbackKey = ["customer", "feedback"];
+
+export const useFeedbackOptions = (enabled = true) =>
+  useQuery({
+    queryKey: ["customer", "feedback", "options"],
+    queryFn: () => api.get<FeedbackOptions>("customer/feedback/options"),
+    staleTime: 60 * 60_000,
+    enabled,
+  });
+
+export const useMyFeedback = (enabled = true) =>
+  useQuery({
+    queryKey: myFeedbackKey,
+    queryFn: () => api.get<{ items: FeedbackItem[] }>("customer/feedback"),
+    enabled,
+  });
+
+export const useSubmitFeedback = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: FeedbackInput) => api.post<FeedbackReceipt>("customer/feedback", input),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: myFeedbackKey, exact: true }),
+  });
+};
