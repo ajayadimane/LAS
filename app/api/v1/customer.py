@@ -15,6 +15,7 @@ from app.api.deps import (
     get_authenticated_context,
     get_bd_service,
     get_enrolment_service,
+    get_feedback_service,
     require_customer,
 )
 from app.api.uploads import file_response, read_upload
@@ -30,6 +31,13 @@ from app.schemas.enrolment import (
     ServiceRequest,
     ServiceRequestResponse,
 )
+from app.schemas.feedback import (
+    FeedbackCreate,
+    FeedbackList,
+    FeedbackOptions,
+    FeedbackReceipt,
+)
+from app.services import feedback as feedback_rules
 from app.services.bd import BdService, CustomerNotFoundError
 from app.services.dpr_agentic.document_queue import upload_and_queue_analysis
 from app.services.dpr_agentic.report_http import (
@@ -115,6 +123,45 @@ def _dues_response(person_id: str, items) -> DuesResponse:
         dues=[DueItem(code=i.code, name=i.name, amount=i.amount) for i in items],
         total=sum(i.amount for i in items),
     )
+
+
+# --- feedback & grievance ------------------------------------------------
+
+
+@router.get("/feedback/options", response_model=FeedbackOptions)
+async def feedback_options(
+    _me: str = Depends(require_customer),
+    settings: Settings = Depends(get_app_settings),
+) -> FeedbackOptions:
+    """Feedback areas, grievance categories (with their priority) and the
+    resolve-by hours per priority, for the form."""
+    return feedback_rules.options(settings)
+
+
+@router.post(
+    "/feedback", response_model=FeedbackReceipt, status_code=status.HTTP_201_CREATED
+)
+async def send_feedback(
+    body: FeedbackCreate,
+    me: str = Depends(require_customer),
+    ctx: VendorCallContext = Depends(get_authenticated_context),
+    service: feedback_rules.FeedbackService = Depends(get_feedback_service),
+) -> FeedbackReceipt:
+    """Send feedback or raise a grievance. A grievance gets a ticket, a
+    priority and a resolve-by time, and is emailed to the support center."""
+    try:
+        return await service.submit(me, ctx, body)
+    except CustomerNotFoundError:
+        raise _NO_RECORD from None
+
+
+@router.get("/feedback", response_model=FeedbackList)
+async def my_feedback(
+    me: str = Depends(require_customer),
+    service: feedback_rules.FeedbackService = Depends(get_feedback_service),
+) -> FeedbackList:
+    """What I have sent, newest first, with each grievance's status."""
+    return FeedbackList(items=await service.mine(me))
 
 
 @router.post("/services/request", response_model=ServiceRequestResponse)

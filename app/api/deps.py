@@ -12,6 +12,7 @@ from app.services.admin_session import AdminSession
 from app.services.bd import BdService
 from app.services.custom_field import CustomFieldService
 from app.services.enrolment import EnrolmentService
+from app.services.feedback import FeedbackService
 from app.services.identity import IdentityService
 from app.services.mailer import Mailer
 from app.services.otp import OtpGuard, OtpService
@@ -221,3 +222,19 @@ def get_enrolment_service(
     bd: BdService = Depends(get_bd_service),
 ) -> EnrolmentService:
     return EnrolmentService(client, settings, bd, dues_engine=core_db_engine(request))
+
+
+def get_feedback_service(
+    request: Request,
+    settings: Settings = Depends(get_app_settings),
+    bd: BdService = Depends(get_bd_service),
+    mailer: Mailer | None = Depends(get_mailer),
+) -> FeedbackService:
+    engine = core_db_engine(request)
+    if engine is None:
+        raise AppError(
+            503,
+            "FEEDBACK_UNAVAILABLE",
+            "Feedback cannot be received right now. Please try again later.",
+        )
+    return FeedbackService(settings, bd, mailer, engine)

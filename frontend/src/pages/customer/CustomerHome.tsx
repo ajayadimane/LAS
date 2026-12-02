@@ -17,11 +17,11 @@ import {
   serviceStatus,
 } from "@/components/CustomerServiceDetails";
 import { CustomerGuide } from "@/components/CustomerGuide";
+import { FeedbackDialog } from "@/components/FeedbackDialog";
 import { AppSidebar, type NavItem } from "@/components/layout/AppSidebar";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
-import { ComingSoon } from "@/components/ui/ComingSoon";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
 import { UpiQr, upiLink } from "@/components/ui/UpiQr";
@@ -39,7 +39,8 @@ import { paths } from "@/routes";
  * Choosing a service with Pay later sends a guarantee request to the BD;
  * nothing is charged until the BD stands guarantor. While the QR is a
  * placeholder, Pay now also waits for the BD to confirm the payment arrived.
- * Feedback & grievance and Billing have no backend yet.
+ * Feedback & grievance opens a side sheet (FeedbackDialog): feedback, or a
+ * grievance that gets a ticket, a priority and goes to the support center.
  */
 
 export default function CustomerHome() {
@@ -50,10 +51,11 @@ export default function CustomerHome() {
   const wallet = useWalletBalance(session.userId);
   // Other customer pages open the Wallet and Profile dialogs via ?open=.
   const [params] = useSearchParams();
-  const [dialog, setDialog] = useState<"new" | "profile" | "account" | null>(() => {
+  const [dialog, setDialog] = useState<"new" | "profile" | "account" | "feedback" | null>(() => {
     const open = params.get("open");
-    return open === "wallet" ? "account" : open === "profile" ? "profile" : null;
+    return open === "wallet" ? "account" : open === "profile" ? "profile" : open === "feedback" ? "feedback" : null;
   });
+  const closeDialog = useCallback(() => setDialog(null), []);
   // The service whose details sheet is open (by code, so it shows fresh data after a refetch).
   const [detail, setDetail] = useState<{ code: string; tab: DetailTab } | null>(null);
   const openDetail = (code: string, tab: DetailTab = "overview") => setDetail({ code, tab });
@@ -87,6 +89,7 @@ export default function CustomerHome() {
     { label: "Billing & invoices", icon: "receipt", onClick: () => navigate(paths.customerBilling) },
     { label: "Profile", icon: "user", onClick: () => setDialog("profile") },
     { label: "How it works", icon: "compass", onClick: showGuide },
+    { label: "Feedback & grievance", icon: "message", onClick: () => setDialog("feedback") },
   ];
 
   return (
@@ -160,11 +163,14 @@ export default function CustomerHome() {
         {state.data && <FollowUpServices scope={{ viewer: "customer" }} services={state.data.services} />}
 
         <div className="fixed bottom-6 right-6 z-20">
-          <ComingSoon>
-            <Button variant="outline" disabled className="h-11 rounded-full px-5 shadow-card disabled:opacity-80">
-              <Icon name="message" /> Feedback &amp; grievance
-            </Button>
-          </ComingSoon>
+          <Button onClick={() => setDialog("feedback")} aria-label="Feedback and grievance"
+            className="group h-12 rounded-full pl-4 pr-5 shadow-cta transition-transform hover:-translate-y-0.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary-foreground/15">
+              <Icon name="message" className="h-4 w-4" />
+            </span>
+            <span className="hidden sm:inline">Feedback / grievance</span>
+            <span className="sm:hidden">Help</span>
+          </Button>
         </div>
       </main>
 
@@ -188,6 +194,7 @@ export default function CustomerHome() {
         )}
         <p className="text-xs text-muted-foreground">To update these details, contact your Business Associate.</p>
       </Dialog>
+      <FeedbackDialog open={dialog === "feedback"} onClose={closeDialog} profile={p} services={mine} />
       <CustomerServiceDetails service={detailService} pricing={catalog.data?.pricing} open={detailService !== null}
         initialTab={detail?.tab} onClose={closeDetail} />
       <Dialog open={dialog === "account"} onClose={() => setDialog(null)} title="Service Fee Account">
