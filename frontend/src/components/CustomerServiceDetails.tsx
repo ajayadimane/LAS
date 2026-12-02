@@ -11,7 +11,7 @@ import { isGuaranteed, readPaymentMode } from "@/lib/customerStatus";
 import { inr } from "@/lib/format";
 import { gstText, paidMode } from "@/lib/pricing";
 import { serviceIcon } from "@/lib/serviceIcons";
-import { acceptAttr, fileProblem, formatsLabel, sizeLabel, useUploadLimits } from "@/lib/uploads";
+import { DPR_CHECKING, acceptAttr, fileProblem, formatsLabel, sizeLabel, useUploadLimits } from "@/lib/uploads";
 
 /**
  * Everything about one of the customer's own services in one place: what was
@@ -118,7 +118,7 @@ export function UploadButton({ service, className, label = "Upload" }: { service
     <span className="inline-flex flex-col gap-1">
       <label className={cn("inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90",
         upload.isPending && "pointer-events-none opacity-60", className)}>
-        <Icon name="upload" /> {upload.isPending ? "Uploading…" : label}
+        <Icon name="upload" /> {upload.isPending ? (service.analysed ? DPR_CHECKING : "Uploading…") : label}
         <input type="file" accept={acceptAttr(limits.allowed_types)} className="sr-only" disabled={upload.isPending}
           onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
       </label>

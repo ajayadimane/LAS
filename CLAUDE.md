@@ -199,7 +199,11 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   (pool -> `IntegraMain`, `pool_to_main`; never retried) -> `Paid` + `F_TxnId`.
   4xx releases the claim; 5xx/timeout leaves `Processing` and blocks payments
   (`PAYMENT_OUTCOME_UNKNOWN`). Documents: per service, once paid, until
-  approved; base64 JSON in `F_Doc`, 15 MB cap (`DOCUMENT_MAX_BYTES`, user 2026-12-01; sent to the UI as `catalog.uploads`). **Every customer-list call
+  approved; a DPR (service with a report) is refused at upload unless it reads as
+  a DPR and names the customer's registered name -- 409 `DPR_NAME_MISMATCH` /
+  `DPR_NOT_A_DPR` / `DPR_UNREADABLE`, nothing stored or queued; dashboard and
+  email intake alike (`app/services/dpr_agentic/ownership.py`, user 2026-12-01);
+  base64 JSON in `F_Doc`, 15 MB cap (`DOCUMENT_MAX_BYTES`, user 2026-12-01; sent to the UI as `catalog.uploads`). **Every customer-list call
   returns all custom fields, documents included: move documents to object
   storage (e.g. MinIO) before many customers have them** (only
   `app/services/documents.py` changes). The ₹795 test

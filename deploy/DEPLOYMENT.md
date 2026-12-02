@@ -232,6 +232,12 @@ curl -s -o /dev/null -w "%{http_code}\n" https://<demo-host>/las-api/internal/v1
 
 `nginx-las.conf` assumes ports 8110 (frontend) and 8109 (backend), as in `docker-compose.yaml`.
 
+DPR uploads (`.../document-with-analysis`) get their own location with a 180 s read
+timeout, against 60 s for everything else: the DPR is read, a scan OCR'd with Gemini, and
+checked to name the customer before it is accepted (`DPR_UPLOAD_OWNERSHIP_CHECK`). A scanned
+DPR is only accepted with `DPR_AGENTIC_VISION_ENABLED=true`; otherwise it is refused as
+unreadable.
+
 ---
 
 ## 7. Email intake (LAS_Email)

@@ -20,6 +20,7 @@ from app.api.deps import (
 from app.api.uploads import file_response, read_upload
 from app.clients.vendor_client import VendorCallContext
 from app.core.config import Settings
+from app.core.exceptions import AppError
 from app.schemas.customer import CustomerProfile
 from app.schemas.enrolment import (
     CustomerServices,
@@ -45,6 +46,8 @@ from app.services.enrolment import (
     DocumentLockedError,
     DocumentNotAllowedError,
     DocumentNotStoredError,
+    DprCheckUnavailableError,
+    DprNotAcceptedError,
     EnrolmentService,
     PaymentNotAllowedError,
     PaymentRequestError,
@@ -213,6 +216,14 @@ async def upload_and_analyze_document(
         raise _NO_RECORD from None
     except UnknownServiceError:
         raise _unknown_service(code) from None
+    except DprNotAcceptedError as exc:
+        raise AppError(
+            status.HTTP_409_CONFLICT, f"DPR_{exc.reason}", str(exc)
+        ) from None
+    except DprCheckUnavailableError as exc:
+        raise AppError(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "DPR_CHECK_UNAVAILABLE", exc.message
+        ) from None
     except DocumentNotAllowedError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
 

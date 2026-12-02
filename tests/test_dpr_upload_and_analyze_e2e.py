@@ -70,6 +70,7 @@ def _dpr_pdf_bytes() -> bytes:
     page.insert_text(
         (72, 72),
         "DETAILED PROJECT REPORT\n"
+        "Applicant: Kunal B\n"
         "Custom Hiring Center -- Harvester\n"
         "Cost of the project: Rs 30,00,000\n"
         "Means of finance: Term loan Rs 22,50,000, Margin Rs 7,50,000",

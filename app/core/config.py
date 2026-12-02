@@ -298,6 +298,13 @@ class Settings(BaseSettings):
     # Wallet document write is never blocked by this, only queuing analysis
     # of it (analysis_status becomes "RATE_LIMITED" instead of "QUEUED").
     dpr_agentic_daily_submission_limit: int = Field(default=5, ge=1)
+    # Upload-time check (dpr_agentic/ownership.py, user 2026-12-01): a DPR is
+    # stored and queued only if it is readable, classifies as a DPR, and
+    # mentions the customer's registered name; otherwise 409 with a reason.
+    # Scanned pages are OCR'd during the upload (needs
+    # DPR_AGENTIC_VISION_ENABLED, else a scan is refused as unreadable).
+    # Off = the old behaviour (emergency switch only).
+    dpr_upload_ownership_check: bool = True
     # Hard wall-clock cap on one CAM report's WeasyPrint render
     # (report_store.py), enforced by running it in a subprocess that is
     # killed on timeout -- a hang in WeasyPrint/cairo/pango (observed, not

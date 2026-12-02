@@ -17,6 +17,7 @@ import { SectionCard } from "@/components/ui/SectionCard";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
 import { UpiQr, upiLink } from "@/components/ui/UpiQr";
+import { DPR_CHECKING } from "@/lib/uploads";
 import { UPI_ID } from "@/data/catalog";
 import { cn } from "@/lib/cn";
 import { JOINING_NOW_LABEL, isGuaranteed, readPaymentMode, readPaymentStatus, readServiceStatus } from "@/lib/customerStatus";
@@ -642,6 +643,7 @@ function UploadPanel({ bdId, personId, service }: { bdId: string; personId: stri
         {service.document && <DocumentRow bdId={bdId} personId={personId} service={service} />}
         {(state === "needed" || state === "rejected") && (
           <Dropzone onFile={onFile} busy={upload.isPending} error={upload.isError ? upload.error.message : null}
+            busyLabel={service.analysed ? DPR_CHECKING : undefined}
             title={state === "rejected" ? "Drop the corrected document here" : `Drop the ${service.name} document here`} />
         )}
         {state === "review" && (

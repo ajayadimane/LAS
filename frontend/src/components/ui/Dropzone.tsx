@@ -14,6 +14,8 @@ interface DropzoneProps {
   title?: string;
   /** A server-side failure to show under the drop area. */
   error?: string | null;
+  /** Shown while busy, e.g. "Checking the DPR…" (a DPR is read before it is accepted). */
+  busyLabel?: string;
 }
 
 const MB = 1024 * 1024;
@@ -25,7 +27,7 @@ const MB = 1024 * 1024;
  */
 export function Dropzone({
   onFile, busy, disabled, types: typesProp, formats: formatsProp,
-  maxBytes: maxBytesProp, title = "Drag & drop the document here", error,
+  maxBytes: maxBytesProp, title = "Drag & drop the document here", error, busyLabel = "Uploading…",
 }: DropzoneProps) {
   // Unless given, the limits are the server's (DOCUMENT_MAX_BYTES / DOCUMENT_ALLOWED_TYPES).
   const limits = useUploadLimits();
@@ -77,7 +79,7 @@ export function Dropzone({
         {busy ? (
           <>
             <span className="h-10 w-10 animate-spin rounded-full border-[3px] border-primary/25 border-t-primary" aria-hidden="true" />
-            <p className="mt-3 font-bold">Uploading…</p>
+            <p className="mt-3 font-bold">{busyLabel}</p>
             {picked && <p className="mt-1 max-w-full truncate text-sm text-muted-foreground">{picked}</p>}
           </>
         ) : (

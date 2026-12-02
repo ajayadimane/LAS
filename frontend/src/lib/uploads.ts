@@ -39,3 +39,7 @@ export function fileProblem(file: File, limits: UploadLimits): string | null {
   }
   return null;
 }
+
+/** Busy text for a DPR upload: the server reads it and checks it names the
+ * customer before accepting it (a scanned DPR takes longer). */
+export const DPR_CHECKING = "Checking the DPR…";

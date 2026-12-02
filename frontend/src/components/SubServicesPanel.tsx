@@ -28,6 +28,7 @@ import { FeeTag, ModeAmount, PriceBreakdown } from "@/components/PriceBreakdown"
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Dropzone } from "@/components/ui/Dropzone";
+import { DPR_CHECKING } from "@/lib/uploads";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -297,13 +298,13 @@ function UploadRevised({ scope, code }: { scope: Scope; code: string }) {
 
 function BdUpload({ bdId, personId, code }: { bdId: string; personId: string; code: string }) {
   const upload = useUploadDocument(bdId, personId);
-  return <Dropzone title="Drop the revised DPR here" busy={upload.isPending}
+  return <Dropzone title="Drop the revised DPR here" busy={upload.isPending} busyLabel={DPR_CHECKING}
     error={upload.isError ? upload.error.message : null} onFile={(file) => upload.mutate({ code, file })} />;
 }
 
 function MyUpload({ code }: { code: string }) {
   const upload = useUploadMyDocumentForAnalysis();
-  return <Dropzone title="Drop the revised DPR here" busy={upload.isPending}
+  return <Dropzone title="Drop the revised DPR here" busy={upload.isPending} busyLabel={DPR_CHECKING}
     error={upload.isError ? upload.error.message : null} onFile={(file) => upload.mutate({ code, file })} />;
 }
 

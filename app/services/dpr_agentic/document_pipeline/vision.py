@@ -12,6 +12,8 @@ network); this one makes real Gemini calls and needs an event loop.
 
 from __future__ import annotations
 
+import asyncio
+
 from ..gemini import CURRENT_ROLE
 from .sniff import JPEG, PDF, PNG
 
@@ -53,22 +55,37 @@ def render_pages_to_images(
     return images
 
 
-async def extract_pages_via_vision(gemini, images: list[bytes], *, page_numbers: list[int] | None = None) -> list[dict]:
-    """One Gemini call per image, not batched, to bound each request's size.
+# Pages read by Gemini at the same time. A scanned DPR is now OCR'd while the
+# upload request waits (ownership.py), so pages go in parallel; bounded so
+# one upload cannot flood the Gemini quota.
+OCR_CONCURRENCY = 4
+
+
+async def extract_pages_via_vision(
+    gemini, images: list[bytes], *, page_numbers: list[int] | None = None
+) -> list[dict]:
+    """One Gemini call per image (not batched, to bound each request's size),
+    up to OCR_CONCURRENCY at a time; results keep the input order.
 
     Any page's OCR failure fails the whole call: partial text would mean
     analyzing an incomplete understanding of the document without any
     visible signal, so the caller gets a clean failure to retry instead
     (see scripts/dpr_worker.py, which already treats this like any other
     analysis failure)."""
+    if page_numbers is not None and len(page_numbers) != len(images):
+        raise ValueError("Target page numbers do not match rendered images")
     role_token = CURRENT_ROLE.set("vision_ocr")
     try:
-        pages = []
-        if page_numbers is not None and len(page_numbers) != len(images):
-            raise ValueError("Target page numbers do not match rendered images")
-        for i, image in enumerate(images, start=1):
-            text = await gemini.ocr_page(image)
-            pages.append({"page": page_numbers[i - 1] if page_numbers else i, "text": text})
-        return pages
+        gate = asyncio.Semaphore(OCR_CONCURRENCY)
+
+        async def one(image: bytes) -> str:
+            async with gate:
+                return await gemini.ocr_page(image)
+
+        texts = await asyncio.gather(*(one(image) for image in images))
+        return [
+            {"page": page_numbers[i] if page_numbers else i + 1, "text": text}
+            for i, text in enumerate(texts)
+        ]
     finally:
         CURRENT_ROLE.reset(role_token)
