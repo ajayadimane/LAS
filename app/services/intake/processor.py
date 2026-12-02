@@ -1219,7 +1219,8 @@ class IntakeProcessor:
             person_id,
         )
         return {
-            "QUEUED": " - DPR analysis started; the report appears on the dashboard",
+            "QUEUED": " - DPR analysis started; the report will be ready in about "
+            f"{s.dpr_report_eta_minutes} minutes on the dashboard",
             "RATE_LIMITED": " - DPR analysis not started: today's limit for this "
             "customer is reached; start it from the dashboard tomorrow",
             "ALREADY_ANALYSED": " - this DPR was already analysed; its report is "

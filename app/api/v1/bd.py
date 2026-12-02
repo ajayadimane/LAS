@@ -52,7 +52,12 @@ from app.services.dpr_agentic.report_http import (
     resolve_versions,
 )
 from app.services.dpr_agentic.schemas import AnalysisResult, Finding
-from app.services.dues import outstanding, requeue_report_sync, settle
+from app.services.dues import (
+    outstanding,
+    owed_by_customer,
+    requeue_report_sync,
+    settle,
+)
 from app.services.enrolment import (
     DocumentLockedError,
     DocumentNotAllowedError,
@@ -94,19 +99,28 @@ def get_bd_id(
 
 @router.get("/customers", response_model=BdCustomerList)
 async def list_customers(
+    request: Request,
     bd_id: str = Depends(get_bd_id),
     service: BdService = Depends(get_bd_service),
+    enrolment: EnrolmentService = Depends(get_enrolment_service),
     ctx: VendorCallContext = Depends(get_authenticated_context),
 ) -> BdCustomerList:
-    """The customers registered under the signed-in BD."""
-    return await service.customers(bd_id, ctx)
+    """The customers registered under the signed-in BD, each with what they
+    still owe for Pay later services (`amount_due`)."""
+    listing, fields = await service.customers_and_fields(bd_id, ctx)
+    due = await owed_by_customer(enrolment, core_db_engine(request), fields)
+    for c in listing.customers:
+        c.amount_due = due.get(c.person_id or "", 0)
+    return listing
 
 
 @router.get("/customers/{person_id}", response_model=BdCustomer)
 async def get_customer(
     person_id: str,
+    request: Request,
     bd_id: str = Depends(get_bd_id),
     service: BdService = Depends(get_bd_service),
+    enrolment: EnrolmentService = Depends(get_enrolment_service),
     ctx: VendorCallContext = Depends(get_authenticated_context),
 ) -> BdCustomer:
     """One of the signed-in BD's customers.
@@ -115,11 +129,16 @@ async def get_customer(
     broker, so the response does not reveal which.
     """
     try:
-        return await service.customer(person_id, bd_id, ctx)
+        customer, fields = await service.customer_and_fields(person_id, bd_id, ctx)
     except CustomerNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found."
         ) from None
+    due = await owed_by_customer(
+        enrolment, core_db_engine(request), {person_id: fields}
+    )
+    customer.amount_due = due.get(person_id, 0)
+    return customer
 
 
 @router.post(

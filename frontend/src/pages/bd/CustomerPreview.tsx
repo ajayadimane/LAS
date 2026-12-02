@@ -16,7 +16,7 @@ import { StepBadge, Stepper } from "@/components/ui/Stepper";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { cn } from "@/lib/cn";
 import { address, fullName, phone } from "@/lib/customer";
-import { readDocsColumn, readPaymentMode, readPaymentStatus } from "@/lib/customerStatus";
+import { readCustomerPayment, readDocsColumn, readPaymentMode } from "@/lib/customerStatus";
 import { initials, inr } from "@/lib/format";
 import { paths } from "@/routes";
 import { EditDetailsDialog } from "./EditDetails";
@@ -76,7 +76,7 @@ export default function CustomerPreview() {
   }
 
   const name = fullName(customer);
-  const pay = readPaymentStatus(customer.payment_status);
+  const pay = readCustomerPayment(customer);
   const mode = readPaymentMode(customer.payment_mode);
   const docs = readDocsColumn(customer.doc_status, customer.services);
   const n = customer.services.length;
@@ -152,8 +152,10 @@ export default function CustomerPreview() {
           <SectionCard className="mt-6" tone="emphasis" icon="receipt" title="Payment Overview"
             subtitle="View payment status, transaction details and service-wise payment history.">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard label="Payment Status" tone={pay.bucket === "paid" ? "success" : pay.bucket === "pending" ? "warning" : "plain"} icon="checkcircle" value={<span className="text-2xl">{pay.label}</span>}
-                caption={pay.bucket === "paid" ? "All selected charges settled" : undefined} />
+              <KpiCard label="Payment Status"
+                tone={pay.due > 0 ? "danger" : pay.bucket === "paid" ? "success" : pay.bucket === "pending" ? "warning" : "plain"}
+                icon={pay.due > 0 ? "alertcircle" : "checkcircle"} value={<span className="text-2xl">{pay.label}</span>}
+                caption={pay.due > 0 ? `${inr(pay.due)} due on Pay later` : pay.bucket === "paid" ? "All selected charges settled" : undefined} />
               <KpiCard label="Payment Mode" tone="info" icon="clock" value={<span className="text-2xl">{mode ?? "Not chosen"}</span>}
                 caption={mode === "Pay later" ? "Deferred billing terms" : undefined} />
               <KpiCard label="Total Paid" tone="primary" icon="rupee" value={payments.isPending ? "–" : inr(totalPaid)}

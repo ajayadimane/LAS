@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ComingSoon } from "@/components/ui/ComingSoon";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { readCustomerPayment } from "@/lib/customerStatus";
 import { inr } from "@/lib/format";
 import { paths } from "@/routes";
 
@@ -25,7 +26,10 @@ export default function BdDashboard() {
   const counts = {
     all: customers.length,
     requests: customers.filter((c) => c.requests.length > 0).length,
+    pending: customers.filter((c) => readCustomerPayment(c).bucket === "pending").length,
   };
+  // Pay later: the pool paid, the customer still owes the BA until it is confirmed.
+  const owed = customers.reduce((sum, c) => sum + readCustomerPayment(c).due, 0);
 
   const stat = (n: number) => (query.isPending ? "–" : n);
 
@@ -42,11 +46,6 @@ export default function BdDashboard() {
               <ComingSoon>
                 <Button variant="outline" disabled className="h-10 rounded-full border-danger-foreground/40 bg-danger/40 text-danger-foreground">
                   <Icon name="bell" /> Escalation
-                </Button>
-              </ComingSoon>
-              <ComingSoon>
-                <Button variant="outline-primary" disabled className="h-10 rounded-full">
-                  <Icon name="download" /> Get reports
                 </Button>
               </ComingSoon>
             </>
@@ -68,11 +67,14 @@ export default function BdDashboard() {
           </Button>
         </section>
 
-        <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
+        <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
           <KpiCard size="lg" label="Total Customers Onboarded" value={stat(counts.all)} tone="warning" icon="usercheck"
             caption="All active client portfolios" dot />
           <KpiCard size="lg" label="Awaiting Your Authorization" value={stat(counts.requests)} tone="info" icon="shieldcheck"
             caption="Requires BA sign-off" dot />
+          <KpiCard size="lg" label="Payment Pending" value={stat(counts.pending)} tone={counts.pending > 0 ? "danger" : "plain"}
+            icon="alertcircle" dot
+            caption={owed > 0 ? `${inr(owed)} still owed on Pay later` : "No customer owes a payment"} />
           <KpiCard
             size="lg"
             label="Total Service Fee Collected"

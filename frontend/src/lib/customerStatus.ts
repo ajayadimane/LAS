@@ -55,7 +55,8 @@ const humanise = (raw: string) => {
 const key = (raw: string) => raw.trim().toUpperCase().replace(/[\s-]+/g, "_");
 
 export function readDocStatus(raw: string | null): Reading<DocBucket> {
-  if (raw === null) return { label: "Not uploaded", tone: "neutral", bucket: "not-uploaded" };
+  // Amber, like the "Docs not uploaded" filter: the BA has something to do.
+  if (raw === null) return { label: "Not uploaded", tone: "warning", bucket: "not-uploaded" };
   return DOC[key(raw)] ?? { label: humanise(raw), tone: "neutral", bucket: "other" };
 }
 
@@ -93,8 +94,21 @@ export function readDocsColumn(
   raw: string | null,
   services: { status?: string | null }[],
 ): Reading<DocBucket> {
+  // Nothing opted yet: no document is expected, so not "not uploaded".
+  if (services.length === 0) return { label: "No services yet", tone: "violet", bucket: "other" };
   const ready = services.filter((s) => s.status != null && key(s.status) === "REPORT_READY").length;
   if (ready > 0 && ready === services.length) return { label: "Report ready", tone: "success", bucket: "done" };
   if (ready > 0) return { label: `${ready} of ${services.length} reports ready`, tone: "info", bucket: "awaiting" };
   return readDocStatus(raw);
+}
+
+/**
+ * A customer's payment as the BA's lists show it. A Pay later customer still
+ * owing (amount_due > 0) is "Payment pending" in red, although Payment_Status
+ * says Paid: the pool paid, the customer has not paid the BA back yet.
+ */
+export function readCustomerPayment(c: { payment_status: string | null; amount_due?: number }): Reading<PayBucket> & { due: number } {
+  const due = c.amount_due ?? 0;
+  if (due > 0) return { label: "Payment pending", tone: "danger", bucket: "pending", due };
+  return { ...readPaymentStatus(c.payment_status), due: 0 };
 }

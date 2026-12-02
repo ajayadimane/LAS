@@ -176,8 +176,15 @@ async def outstanding(
         if engine is not None
         else {}
     )
+    return owed(view.services, recorded, settings)
+
+
+def owed(services, recorded: dict[str, Due], settings) -> list[Outstanding]:
+    """The rule: which of these services (CustomerService views) the customer
+    still owes, given their pay_later_dues rows by due code. Shared by
+    outstanding() (one customer) and owed_by_customer() (the BD's list)."""
     out: list[Outstanding] = []
-    for s in view.services:
+    for s in services:
         if not (
             s.opted
             and (s.payment_mode or "").casefold()
@@ -200,3 +207,49 @@ async def outstanding(
         )
         out.append(Outstanding(code, s.name, amount))
     return out
+
+
+def dues_for_many(engine, person_ids: list[str]) -> dict[str, dict[str, Due]]:
+    """Every listed customer's pay_later_dues rows, by person and due code,
+    in one query."""
+    if not person_ids:
+        return {}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT person_id, service_code, amount, status FROM pay_later_dues "
+                "WHERE person_id = ANY(:ids)"
+            ),
+            {"ids": list(person_ids)},
+        ).all()
+    out: dict[str, dict[str, Due]] = {}
+    for r in rows:
+        out.setdefault(r[0], {})[r[1]] = Due(r[1], r[2], r[3])
+    return out
+
+
+async def owed_by_customer(
+    enrolment, engine, fields_by_person: dict[str, dict[str, str]]
+) -> dict[str, int]:
+    """What each customer still owes (whole rupees, 0 = nothing), from the
+    custom fields already read for the BD's list: no vendor call, one
+    query. Without a database every Pay later service counts as owed, as in
+    outstanding() (fail closed)."""
+    import asyncio
+
+    recorded = (
+        await asyncio.to_thread(dues_for_many, engine, list(fields_by_person))
+        if engine is not None
+        else {}
+    )
+    return {
+        pid: sum(
+            o.amount
+            for o in owed(
+                enrolment.services_view(values),
+                recorded.get(pid, {}),
+                enrolment._settings,
+            )  # noqa: SLF001
+        )
+        for pid, values in fields_by_person.items()
+    }

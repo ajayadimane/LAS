@@ -18,6 +18,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
 import { UpiQr, upiLink } from "@/components/ui/UpiQr";
 import { DPR_CHECKING } from "@/lib/uploads";
+import { useReportEtaMinutes } from "@/components/AnalysisCountdown";
 import { UPI_ID } from "@/data/catalog";
 import { cn } from "@/lib/cn";
 import { JOINING_NOW_LABEL, isGuaranteed, readPaymentMode, readPaymentStatus, readServiceStatus } from "@/lib/customerStatus";
@@ -464,9 +465,17 @@ const canUploadDocument = (service: CustomerService) =>
 function useServiceUpload(bdId: string, personId: string, service: CustomerService) {
   const toast = useToast();
   const upload = useUploadDocument(bdId, personId);
+  const etaMinutes = useReportEtaMinutes();
   const canUpload = canUploadDocument(service);
   const onFile = (file: File) =>
-    upload.mutate({ code: service.code, file }, { onSuccess: () => toast(`${service.name}: document uploaded`, "success") });
+    upload.mutate({ code: service.code, file }, {
+      onSuccess: (res) => toast(
+        service.analysed && res.analysis_status === "QUEUED"
+          ? `${service.name}: document uploaded, analysis started. The report will be ready in about ${etaMinutes} minutes.`
+          : `${service.name}: document uploaded`,
+        "success",
+      ),
+    });
   return { upload, canUpload, onFile };
 }
 

@@ -48,6 +48,13 @@ class BdCustomer(BaseModel):
     doc_status: str | None = Field(default=None, description="Doc_Status.")
     payment_status: str | None = Field(default=None, description="Payment_Status.")
     payment_mode: str | None = Field(default=None, description="Payment_Mode.")
+    amount_due: int = Field(
+        default=0,
+        description="What the customer still owes for Pay later services, whole "
+        "rupees incl. GST, until the BD confirms receipt (pay_later_dues). "
+        "Above 0 = payment pending, even though Payment_Status says Paid "
+        "(the pool paid).",
+    )
 
 
 class BdCustomerList(BaseModel):

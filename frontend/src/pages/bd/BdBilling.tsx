@@ -9,11 +9,12 @@ import { PaymentsTable, usePayments } from "@/components/PaymentsTable";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { KpiCard } from "@/components/ui/KpiCard";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { cn } from "@/lib/cn";
 import { fullName, phone } from "@/lib/customer";
-import { readPaymentMode, readPaymentStatus } from "@/lib/customerStatus";
+import { readCustomerPayment, readPaymentMode } from "@/lib/customerStatus";
 import { initials, inr } from "@/lib/format";
 import { paths } from "@/routes";
 
@@ -35,7 +36,8 @@ export default function BdBilling() {
     return customers.filter((c) => !q || fullName(c).toLowerCase().includes(q) || (digits !== "" && (c.mobile_number ?? "").includes(digits)));
   }, [customers, search]);
   const payLater = customers.filter((c) => readPaymentMode(c.payment_mode) === "Pay later").length;
-  const pending = customers.filter((c) => readPaymentStatus(c.payment_status).bucket === "pending").length;
+  const pending = customers.filter((c) => readCustomerPayment(c).bucket === "pending").length;
+  const owed = customers.reduce((sum, c) => sum + readCustomerPayment(c).due, 0);
   const stat = (v: ReactNode) => (query.isPending ? "–" : v);
   const collected = wallet.isPending ? "–" : wallet.isError || wallet.data.available_amount === null ? "Unavailable" : inr(wallet.data.available_amount);
 
@@ -50,7 +52,8 @@ export default function BdBilling() {
         <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
           <StatCard label="Service fee collected" value={collected} />
           <StatCard label="Customers on Pay later" value={stat(payLater)} tone="warning" />
-          <StatCard label="Customers awaiting payment" value={stat(pending)} tone="info" />
+          <KpiCard label="Customers awaiting payment" value={stat(pending)} tone={pending > 0 ? "danger" : "info"}
+            caption={owed > 0 ? `${inr(owed)} still owed on Pay later` : undefined} />
         </div>
 
         <section className="mt-8 overflow-hidden rounded-2xl border bg-card">
@@ -85,7 +88,7 @@ function CustomerPayments({ bdId, c }: { bdId: string; c: BdCustomer }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const name = fullName(c);
-  const pay = readPaymentStatus(c.payment_status);
+  const pay = readCustomerPayment(c);
   const mode = readPaymentMode(c.payment_mode);
   const id = c.person_id;
 
@@ -102,7 +105,9 @@ function CustomerPayments({ bdId, c }: { bdId: string; c: BdCustomer }) {
         </span>
         <span className="flex items-center gap-2">
           {mode && <StatusPill tone="neutral">{mode}</StatusPill>}
-          <StatusPill tone={pay.tone}>{pay.label}</StatusPill>
+          <StatusPill tone={pay.tone} icon={pay.due > 0 ? "alertcircle" : undefined}>
+            {pay.label}{pay.due > 0 && ` · ${inr(pay.due)}`}
+          </StatusPill>
           <Icon name="right" className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-90")} />
         </span>
       </button>

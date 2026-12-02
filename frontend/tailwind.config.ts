@@ -6,7 +6,7 @@ const tokens = [
   "background", "foreground", "card", "primary", "primary-foreground", "secondary", "secondary-foreground",
   "muted", "muted-foreground", "accent", "accent-foreground", "destructive", "border", "input", "ring",
   "navy", "navy-foreground", "navy-muted", "info", "info-foreground", "warning", "warning-foreground",
-  "success", "success-foreground", "neutral", "neutral-foreground", "danger", "danger-foreground", "surface",
+  "success", "success-foreground", "neutral", "neutral-foreground", "danger", "danger-foreground", "violet", "violet-foreground", "surface",
 ];
 
 export default {

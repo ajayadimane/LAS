@@ -153,6 +153,24 @@ def test_the_customers_own_dpr_is_accepted_and_queued(dpr_pg, routes):
     assert _runs(dpr_pg) == 1
 
 
+def test_while_queued_the_report_says_when_the_analysis_started(dpr_pg, routes):
+    """The dashboard counts down DPR_REPORT_ETA_MINUTES from `started_at`."""
+    from datetime import datetime, timedelta, timezone
+
+    with _client(dpr_pg, dpr_report_eta_minutes=30) as client:
+        client.put(
+            f"{CUSTOMER_URL}?filename=dpr.pdf", content=dpr_pdf(), headers={**ME, **PDF}
+        )
+        report = client.get("/api/v1/customer/services/DPR_ANALYSIS/report", headers=ME)
+        catalog = client.get("/api/v1/services").json()
+    assert report.status_code == 403
+    detail = report.json()["detail"]
+    assert detail["status"] == "QUEUED"
+    started = datetime.fromisoformat(detail["started_at"])
+    assert abs(datetime.now(timezone.utc) - started) < timedelta(minutes=1)
+    assert catalog["report_eta_minutes"] == 30
+
+
 @pytest.mark.parametrize("url,auth", [(CUSTOMER_URL, ME), (BD_URL, BD)])
 def test_another_persons_dpr_is_refused_and_nothing_is_stored(
     dpr_pg, routes, url, auth

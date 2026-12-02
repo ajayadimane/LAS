@@ -192,3 +192,66 @@ def test_a_settled_due_stays_settled(dpr_pg, run):
     assert settle(dpr_pg, PID, ["GEO_CHECK"], "97315") == ["GEO_CHECK"]
     record_dues(dpr_pg, PID, {"GEO_CHECK": 500}, "txn-2")  # never re-opened
     assert is_settled(dpr_pg, PID, "GEO_CHECK")
+
+
+# --- the BD's lists: amount_due ("Payment pending" in red) ----------------------------
+
+LIST = "/api/v1/bd/customers"
+
+
+def _listed(vendor, **fields: str):
+    from tests.test_bd import BY_BROKER_ID
+
+    vendor.post(BY_BROKER_ID).mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {**REAL_PERSON, **{f"customFields.{k}": v for k, v in fields.items()}}
+            ],
+        )
+    )
+
+
+def test_the_list_shows_what_a_pay_later_customer_still_owes(
+    dpr_client, run, vendor, dpr_pg
+):
+    """Payment_Status says Paid (the pool paid), but the customer owes it."""
+    record_dues(dpr_pg, PID, {"GEO_CHECK": 1180}, "TXN-1")
+    _listed(
+        vendor,
+        GeoCheck="Report ready",
+        GeoCheck_Payment="Paid",
+        GeoCheck_PayMode="Pay later",
+        Payment_Status="Paid",
+    )
+    _pay_later_customer(vendor)
+
+    (row,) = dpr_client.get(LIST, headers=BD_AUTH).json()["customers"]
+    assert row["payment_status"] == "Paid"
+    assert row["amount_due"] == 1180
+    one = dpr_client.get(f"{LIST}/{PID}", headers=BD_AUTH).json()
+    assert one["amount_due"] == 1180
+
+
+def test_once_confirmed_nothing_is_due(dpr_client, run, vendor, dpr_pg):
+    record_dues(dpr_pg, PID, {"GEO_CHECK": 1180}, "TXN-1")
+    settle(dpr_pg, PID, ["GEO_CHECK"], "97315")
+    _listed(
+        vendor,
+        GeoCheck="Report ready",
+        GeoCheck_Payment="Paid",
+        GeoCheck_PayMode="Pay later",
+    )
+    (row,) = dpr_client.get(LIST, headers=BD_AUTH).json()["customers"]
+    assert row["amount_due"] == 0
+
+
+def test_a_pay_now_customer_owes_nothing(dpr_client, run, vendor):
+    _listed(
+        vendor,
+        GeoCheck="Report ready",
+        GeoCheck_Payment="Paid",
+        GeoCheck_PayMode="Pay now",
+    )
+    (row,) = dpr_client.get(LIST, headers=BD_AUTH).json()["customers"]
+    assert row["amount_due"] == 0

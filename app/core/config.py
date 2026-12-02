@@ -305,6 +305,11 @@ class Settings(BaseSettings):
     # DPR_AGENTIC_VISION_ENABLED, else a scan is refused as unreadable).
     # Off = the old behaviour (emergency switch only).
     dpr_upload_ownership_check: bool = True
+    # How long a DPR analysis usually takes, in minutes (user, 2026-12-02):
+    # the dashboard counts down from the run's start (catalog
+    # report_eta_minutes + the report's 403 started_at), and the intake mail
+    # says "ready in about N minutes". A promise to people, not a timeout.
+    dpr_report_eta_minutes: int = Field(default=30, ge=1, le=24 * 60)
     # Hard wall-clock cap on one CAM report's WeasyPrint render
     # (report_store.py), enforced by running it in a subprocess that is
     # killed on timeout -- a hang in WeasyPrint/cairo/pango (observed, not

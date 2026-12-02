@@ -126,25 +126,50 @@ class BdService:
         )
 
     async def customers(self, broker_id: str, ctx: VendorCallContext) -> BdCustomerList:
+        listing, _ = await self.customers_and_fields(broker_id, ctx)
+        return listing
+
+    async def customers_and_fields(
+        self, broker_id: str, ctx: VendorCallContext
+    ) -> tuple[BdCustomerList, dict[str, dict[str, str]]]:
+        """The list, plus each customer's custom fields by person id (for the
+        amount due; never returned to the dashboard as such)."""
         payload = {
             "brokerId": broker_id,
             "programManagerId": self._settings.vendor_program_manager_id,
         }
         body = await self._client.post(BY_BROKER_ID_PATH, payload, ctx)
-        items = body if isinstance(body, list) else []
-        customers = [self._customer(i) for i in items if isinstance(i, dict)]
+        items = [
+            i for i in (body if isinstance(body, list) else []) if isinstance(i, dict)
+        ]
+        customers = [self._customer(i) for i in items]
+        fields = {
+            c.person_id: custom_field_values(i)
+            for c, i in zip(customers, items, strict=True)
+            if c.person_id
+        }
         # Newest first. ISO-8601 UTC strings sort correctly as text.
         customers.sort(key=lambda c: c.created_at or "", reverse=True)
-        return BdCustomerList(
-            broker_id=broker_id, count=len(customers), customers=customers
+        return (
+            BdCustomerList(
+                broker_id=broker_id, count=len(customers), customers=customers
+            ),
+            fields,
         )
 
     async def customer(
         self, person_id: str, broker_id: str, ctx: VendorCallContext
     ) -> BdCustomer:
         """One customer, only if registered under this broker."""
+        customer, _ = await self.customer_and_fields(person_id, broker_id, ctx)
+        return customer
+
+    async def customer_and_fields(
+        self, person_id: str, broker_id: str, ctx: VendorCallContext
+    ) -> tuple[BdCustomer, dict[str, str]]:
+        """customer(), plus their custom fields (for the amount due)."""
         person, body = await self.owned_person(person_id, broker_id, ctx)
-        return self._from_person(person, body)
+        return self._from_person(person, body), custom_field_values(body)
 
     async def owned_person(
         self, person_id: str, broker_id: str, ctx: VendorCallContext

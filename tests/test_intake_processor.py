@@ -1187,7 +1187,10 @@ async def test_an_emailed_dpr_gets_its_analysis_queued(
     # The bank and project from the first email travel with it.
     context = load_staged_project_context(db, str(run.run_id), DPR_KEY.encode())
     assert context == {"bank_name": "SBI", "project_name": "Dairy unit"}
-    assert "DPR analysis started" in mailer.to(BD_EMAIL)[-1].text
+    assert (
+        "DPR analysis started; the report will be ready in about 30 minutes"
+        in mailer.to(BD_EMAIL)[-1].text
+    )
 
 
 async def test_a_dpr_attached_to_the_first_email_is_analysed_after_payment(

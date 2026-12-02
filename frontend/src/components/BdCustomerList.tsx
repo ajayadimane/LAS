@@ -9,21 +9,22 @@ import { Pagination } from "@/components/ui/Pagination";
 import { StatusPill, type Tone } from "@/components/ui/StatusPill";
 import { cn } from "@/lib/cn";
 import { fullName, phone } from "@/lib/customer";
-import { readDocsColumn, readPaymentMode, readPaymentStatus, readServiceStatus } from "@/lib/customerStatus";
-import { initials } from "@/lib/format";
+import { readCustomerPayment, readDocsColumn, readPaymentMode, readServiceStatus } from "@/lib/customerStatus";
+import { initials, inr } from "@/lib/format";
 import { serviceIcon } from "@/lib/serviceIcons";
 import { paths } from "@/routes";
 
 /** The BA's customer list (filters, search, paging), shared by the dashboard and the Customers page. */
 
-type Filter = "all" | "awaiting" | "not-uploaded" | "pending";
-type FilterTone = "navy" | "info" | "warning" | "danger";
+type Filter = "all" | "awaiting" | "not-uploaded" | "pending" | "no-services";
+type FilterTone = "navy" | "info" | "warning" | "danger" | "violet";
 
 const matches = (c: BdCustomer, filter: Filter) =>
   filter === "all" ||
   (filter === "awaiting" && readDocsColumn(c.doc_status, c.services).bucket === "awaiting") ||
   (filter === "not-uploaded" && readDocsColumn(c.doc_status, c.services).bucket === "not-uploaded") ||
-  (filter === "pending" && readPaymentStatus(c.payment_status).bucket === "pending");
+  (filter === "pending" && readCustomerPayment(c).bucket === "pending") ||
+  (filter === "no-services" && c.services.length === 0);
 
 export function BdCustomerList({ bdId, pageSize = 5, className }: { bdId: string; pageSize?: number; className?: string }) {
   const navigate = useNavigate();
@@ -40,6 +41,7 @@ export function BdCustomerList({ bdId, pageSize = 5, className }: { bdId: string
       awaiting: customers.filter((c) => matches(c, "awaiting")).length,
       "not-uploaded": customers.filter((c) => matches(c, "not-uploaded")).length,
       pending: customers.filter((c) => matches(c, "pending")).length,
+      "no-services": customers.filter((c) => matches(c, "no-services")).length,
     }),
     [customers],
   );
@@ -63,6 +65,7 @@ export function BdCustomerList({ bdId, pageSize = 5, className }: { bdId: string
     ["awaiting", "Docs awaiting report", "info"],
     ["not-uploaded", "Docs not uploaded", "warning"],
     ["pending", "Payment pending", "danger"],
+    ["no-services", "No services opted", "violet"],
   ];
 
   return (
@@ -120,7 +123,7 @@ export function BdCustomerList({ bdId, pageSize = 5, className }: { bdId: string
 function CustomerRow({ c }: { c: BdCustomer }) {
   const navigate = useNavigate();
   const name = fullName(c);
-  const pay = readPaymentStatus(c.payment_status);
+  const pay = readCustomerPayment(c);
   const mode = readPaymentMode(c.payment_mode);
   const docs = readDocsColumn(c.doc_status, c.services);
   const id = c.person_id;
@@ -152,10 +155,15 @@ function CustomerRow({ c }: { c: BdCustomer }) {
         )}
       </td>
       <td className="px-5 py-4">
-        <StatusPill tone={pay.tone}>{pay.label}</StatusPill>
+        <StatusPill tone={pay.tone} icon={pay.due > 0 ? "alertcircle" : undefined}>{pay.label}</StatusPill>
+        {pay.due > 0 && <p className="mt-1 text-xs font-semibold tabular-nums text-danger-foreground">{inr(pay.due)} due</p>}
         {mode && <p className="mt-1 text-xs text-muted-foreground">{mode}</p>}
       </td>
-      <td className="px-5 py-4"><StatusPill tone={docs.tone} dot>{docs.label}</StatusPill></td>
+      <td className="px-5 py-4">
+        <StatusPill tone={docs.tone} icon={docs.bucket === "not-uploaded" ? "upload" : undefined} dot={docs.bucket !== "not-uploaded"}>
+          {docs.label}
+        </StatusPill>
+      </td>
       <td className="px-6 py-4">
         {id && (
           <div className="flex items-center justify-end gap-3">
@@ -178,6 +186,7 @@ const TONE_TEXT: Record<Tone, string> = {
   info: "text-info-foreground",
   neutral: "text-muted-foreground",
   danger: "text-danger-foreground",
+  violet: "text-violet-foreground",
 };
 
 const SHOWN = 3;
@@ -186,7 +195,7 @@ const SHOWN = 3;
 function ServicesCell({ services }: { services: OptedService[] }) {
   if (services.length === 0) {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed px-2.5 py-1 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-violet-foreground/40 bg-violet px-2.5 py-1 text-xs font-semibold text-violet-foreground">
         <Icon name="plus" className="h-3.5 w-3.5" /> No services yet
       </span>
     );

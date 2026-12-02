@@ -198,6 +198,7 @@ class EnrolmentService:
                 max_bytes=st.document_max_bytes,
                 allowed_types=list(st.document_allowed_types),
             ),
+            report_eta_minutes=st.dpr_report_eta_minutes,
             services=[
                 CatalogService(
                     **s.model_dump(include=set(CatalogService.model_fields)),
@@ -294,13 +295,17 @@ class EnrolmentService:
             for s in in_house(self._settings)
         )
 
+    def services_view(self, values: Mapping[str, str]) -> list[CustomerService]:
+        """Every in-house service as this customer's fields describe it."""
+        return [self._view(values, s) for s in in_house(self._settings)]
+
     async def customer_services(
         self, person_id: str, broker_id: str | None, ctx: VendorCallContext
     ) -> CustomerServices:
         values = await self._values(person_id, broker_id, ctx)
         return CustomerServices(
             person_id=person_id,
-            services=[self._view(values, s) for s in in_house(self._settings)],
+            services=self.services_view(values),
             payment_status=field_value(values.get(PAYMENT_STATUS_FIELD)),
             payment_mode=field_value(values.get(PAYMENT_MODE_FIELD)),
             doc_status=field_value(values.get(DOC_STATUS_FIELD)),
