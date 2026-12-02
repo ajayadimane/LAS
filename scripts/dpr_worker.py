@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import httpx  # noqa: E402
 
+from app.clients import fx_client  # noqa: E402
 from app.core.config import Settings, get_settings  # noqa: E402
 from app.core.logging import configure_logging, get_logger  # noqa: E402
 from app.services.dpr_agentic.branch_status import mark_report_completed  # noqa: E402
@@ -275,7 +276,7 @@ def _record_usage(engine, run_id: str, usage_log, gemini, settings) -> None:
     # The cost at the configured rates (run_cost.py); never allowed to
     # stop the token totals being stored.
     cost_usd = cost_inr = prices = by_role = None
-    usd_to_inr = getattr(settings, "dpr_usd_to_inr", None)
+    usd_to_inr = fx_client.usd_to_inr(settings)
     try:
         prices = prices_from_settings(settings)
         if prices is not None:
@@ -334,6 +335,7 @@ async def poll_once(
     settings: Settings,
     *,
     liteparse: LiteParseClient | None = None,
+    http: httpx.AsyncClient | None = None,
 ) -> int:
     try:
         purged = purge_expired_ocr_cache(engine)
@@ -355,6 +357,8 @@ async def poll_once(
         delete_staged_upload(engine, reaped)
         logger.warning("dpr_run_attempts_exhausted run_id=%s", reaped)
     run_ids = list_claimable(engine)
+    if run_ids and http is not None:
+        await fx_client.refresh_usd_to_inr(http, settings)
     for run_id in run_ids:
         await process_one(engine, key, gemini, run_id, settings, liteparse=liteparse)
     return len(run_ids)
@@ -403,7 +407,7 @@ async def run(once: bool) -> None:
     try:
         while True:
             claimed = await poll_once(
-                engine, key, gemini, settings, liteparse=liteparse
+                engine, key, gemini, settings, liteparse=liteparse, http=http
             )
             if once:
                 break
