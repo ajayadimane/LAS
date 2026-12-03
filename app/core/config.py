@@ -144,7 +144,7 @@ DEFAULT_SERVICES = [
     ServiceConfig(
         code="DPR_REANALYSIS",
         name="DPR Reanalysis",
-        fee=500,
+        fee=1000,
         description="Upload the revised DPR and we analyse it again, with its "
         "own report.",
         field_id="DPR_Reanalysis",

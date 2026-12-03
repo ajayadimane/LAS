@@ -101,7 +101,7 @@ export default function CustomerHome() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-accent-foreground">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" /> Customer portal / Loan advisor service
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" /> Customer portal / Loan advisor services
             </span>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">
               Welcome{p?.first_name ? ` ${p.first_name}` : " back"}

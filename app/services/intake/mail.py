@@ -440,7 +440,7 @@ def not_registered(their_subject: str, settings: Settings, sender: str = "") -> 
     link = form_link(settings, sender)
     services = [s for s in settings.services if s.name]
     intro = (
-        "Thank you for contacting LAS, the Loan Advisory System by Integra Micro.",
+        "Thank you for contacting LAS, the Loan Advisory Services by Integra MicroSystem Pvt Ltd.",
         "We help farmers and rural businesses prepare a strong loan application "
         "before it reaches the bank. Most loan files get delayed or returned "
         "because the project report is incomplete, a document is missing, or the "
