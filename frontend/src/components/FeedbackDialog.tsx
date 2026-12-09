@@ -9,17 +9,19 @@ import {
   type FeedbackKind,
   type FeedbackOptions,
   type FeedbackReceipt,
-  type FeedbackStatus,
-  type GrievancePriority,
 } from "@/api/customer";
 import type { CustomerService } from "@/api/services";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Input, Textarea } from "@/components/ui/Input";
-import { StatusPill, type Tone } from "@/components/ui/StatusPill";
+import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
+import {
+  PRIORITY_LABEL, PRIORITY_TONE, RATING_LABELS, STATUS_LABEL, STATUS_TONE,
+  attachmentProblem, attachmentType, fileSize, hoursText, raise, readBase64,
+} from "@/lib/feedback";
 
 /**
  * Feedback & grievance (user, 2026-12-02). A side sheet with two tabs:
@@ -39,12 +41,6 @@ interface Props {
   services: CustomerService[];
 }
 
-const PRIORITY_ORDER: GrievancePriority[] = ["NORMAL", "HIGH", "URGENT"];
-const PRIORITY_TONE: Record<GrievancePriority, Tone> = { URGENT: "danger", HIGH: "warning", NORMAL: "info" };
-const PRIORITY_LABEL: Record<GrievancePriority, string> = { URGENT: "Urgent", HIGH: "High", NORMAL: "Normal" };
-const STATUS_TONE: Record<FeedbackStatus, Tone> = { OPEN: "info", IN_PROGRESS: "warning", RESOLVED: "success", CLOSED: "neutral" };
-const STATUS_LABEL: Record<FeedbackStatus, string> = { OPEN: "Open", IN_PROGRESS: "In progress", RESOLVED: "Resolved", CLOSED: "Closed" };
-const RATING_LABELS = ["Poor", "Fair", "Good", "Very good", "Excellent"];
 
 const CATEGORY_ICONS: Record<string, IconName> = {
   PAYMENT: "banknote",
@@ -62,33 +58,14 @@ const CATEGORY_ICONS: Record<string, IconName> = {
   BA_SUPPORT: "users",
 };
 
-function raise(p: GrievancePriority, blocking: boolean): GrievancePriority {
-  return PRIORITY_ORDER[Math.min(PRIORITY_ORDER.indexOf(p) + (blocking ? 1 : 0), PRIORITY_ORDER.length - 1)];
-}
 
-function hoursText(h: number) {
-  if (h < 24) return `${h % 1 ? h.toFixed(1) : h} hours`;
-  const d = h / 24;
-  return `${d % 1 ? d.toFixed(1) : d} day${d === 1 ? "" : "s"}`;
-}
 
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-function fileSize(bytes: number) {
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
-function readBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
 
 export function FeedbackDialog({ open, onClose, profile, services }: Props) {
   const [tab, setTab] = useState<Tab>("new");
@@ -239,9 +216,8 @@ function NewForm({ options, profile, services, onViewMine, onAnother, onClose }:
   const pickFile = (f: File | null) => {
     setFileError(null);
     if (!f) { setFile(null); return; }
-    const type = f.type === "image/jpg" ? "image/jpeg" : f.type;
-    if (!options.attachment_types.includes(type)) { setFileError("Attach a PDF, PNG or JPG file."); return; }
-    if (f.size > options.attachment_max_bytes) { setFileError(`The file is larger than ${fileSize(options.attachment_max_bytes)}.`); return; }
+    const problem = attachmentProblem(f, options);
+    if (problem) { setFileError(problem); return; }
     setFile(f);
   };
 
@@ -254,7 +230,7 @@ function NewForm({ options, profile, services, onViewMine, onAnother, onClose }:
     let attachment = null;
     if (grievance && file) {
       try {
-        attachment = { filename: file.name, content_type: file.type === "image/jpg" ? "image/jpeg" : file.type, data_base64: await readBase64(file) };
+        attachment = { filename: file.name, content_type: attachmentType(file), data_base64: await readBase64(file) };
       } catch {
         setFileError("The file could not be read. Please choose it again.");
         return;

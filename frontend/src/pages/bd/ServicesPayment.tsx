@@ -18,7 +18,8 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
 import { UpiQr, upiLink } from "@/components/ui/UpiQr";
 import { DPR_CHECKING } from "@/lib/uploads";
-import { useReportEtaMinutes } from "@/components/AnalysisCountdown";
+import { useReportEtaMinutes } from "@/lib/reportState";
+import { bdUploadMessage, canUploadDocument, isRejected, uploadState, type UploadState } from "@/lib/serviceProgress";
 import { UPI_ID } from "@/data/catalog";
 import { cn } from "@/lib/cn";
 import { JOINING_NOW_LABEL, isGuaranteed, readPaymentMode, readPaymentStatus, readServiceStatus } from "@/lib/customerStatus";
@@ -458,9 +459,6 @@ function RequestRow({ bdId, personId, service }: RowProps) {
 }
 
 /** Upload state shared by the customer-page row and the Add customer upload panel. */
-/** One upload per service: once a document is in, it can only be re-uploaded if it was rejected. */
-const canUploadDocument = (service: CustomerService) =>
-  service.can_upload && (!service.document || (service.status ?? "").trim().toUpperCase() === "REJECTED");
 
 function useServiceUpload(bdId: string, personId: string, service: CustomerService) {
   const toast = useToast();
@@ -469,12 +467,7 @@ function useServiceUpload(bdId: string, personId: string, service: CustomerServi
   const canUpload = canUploadDocument(service);
   const onFile = (file: File) =>
     upload.mutate({ code: service.code, file }, {
-      onSuccess: (res) => toast(
-        service.analysed && res.analysis_status === "QUEUED"
-          ? `${service.name}: document uploaded, analysis started. The report will be ready in about ${etaMinutes} minutes.`
-          : `${service.name}: document uploaded`,
-        "success",
-      ),
+      onSuccess: (res) => toast(bdUploadMessage(service, res, etaMinutes), "success"),
     });
   return { upload, canUpload, onFile };
 }
@@ -551,16 +544,6 @@ function DocumentRow({ bdId, personId, service, action }: {
   );
 }
 
-type UploadState = "needed" | "rejected" | "review" | "done" | "closed";
-
-const isRejected = (s: CustomerService) => (s.status ?? "").trim().toUpperCase() === "REJECTED";
-
-/** Where a service's document stands, from the BD's point of view: what, if anything, they must do. */
-function uploadState(s: CustomerService): UploadState {
-  if (isRejected(s) && s.can_upload) return "rejected";
-  if (!s.document) return s.can_upload ? "needed" : "closed";
-  return s.can_upload ? "review" : "done";
-}
 
 const UPLOAD_BADGE: Record<UploadState, { label: string; tone: "warning" | "danger" | "info" | "success" | "neutral"; icon: IconName }> = {
   needed: { label: "Document needed", tone: "warning", icon: "upload" },

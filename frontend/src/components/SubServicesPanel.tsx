@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { followUpStage, type FollowUpStage as Stage } from "@/lib/serviceProgress";
 import { ApiError } from "@/api/client";
 import {
   useMyDues,
@@ -114,17 +115,7 @@ function Panel({ scope, parent, services, owed, error, retry }: {
   );
 }
 
-/** Where a follow-up's latest round stands. */
-type Stage = "none" | "requested" | "processing" | "awaiting-dpr" | "analysing" | "correcting" | "done";
-
-function stageOf(s: CustomerService): Stage {
-  if (s.requested) return "requested";
-  if (!s.opted) return "none";
-  if (is(s.payment_status, "Processing")) return "processing";
-  if (is(s.status, "Report ready") || is(s.status, "Delivered")) return "done";
-  if (s.follow_up === "correction") return "correcting";
-  return is(s.status, "Docs uploaded") ? "analysing" : "awaiting-dpr";
-}
+const stageOf = followUpStage;
 
 function FollowUpCard({ scope, service, owed }: { scope: Scope; service: CustomerService; owed: boolean }) {
   const catalog = useCatalog();

@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { useCatalog, type CustomerService, type CustomerServices } from "@/api/services";
+import type { CustomerServices } from "@/api/services";
 import { Button } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import { StatusPill, type Tone } from "@/components/ui/StatusPill";
+import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
-import { isGuaranteed, readPaymentMode, readPaymentStatus } from "@/lib/customerStatus";
+import { readPaymentMode } from "@/lib/customerStatus";
+import { amountOf, paymentState, usePayments } from "@/lib/payments";
 import { cn } from "@/lib/cn";
 import { copyText, inr } from "@/lib/format";
 import { serviceIcon } from "@/lib/serviceIcons";
@@ -19,41 +20,10 @@ import { paidMode } from "@/lib/pricing";
  * payment that was is not recorded, so it is listed on its own line.
  */
 
-export type Viewer = "customer" | "bd";
+export type { Viewer } from "@/lib/payments";
+import type { Viewer } from "@/lib/payments";
 
-const isPaid = (s: CustomerService) => !s.requested && readPaymentStatus(s.payment_status).bucket === "paid";
-const isPayLater = (s: CustomerService) => isGuaranteed(s.payment_mode);
-
-function paymentState(s: CustomerService, viewer: Viewer): { label: string; tone: Tone } {
-  if (s.requested) {
-    const bd = viewer === "bd" ? "your" : "BA";
-    return isPayLater(s)
-      ? { label: `Awaiting ${bd} guarantee`, tone: "warning" }
-      : { label: `Awaiting ${bd} confirmation`, tone: "warning" };
-  }
-  const { label, tone } = readPaymentStatus(s.payment_status);
-  return { label, tone };
-}
-
-/** What the service costs with GST, at the price of the mode it was (or will be) paid with. */
-export const amountOf = (s: CustomerService) => s.prices[paidMode(s.payment_mode)].total;
-
-/** The services with a payment (opted or requested), the joining fee if charged, and totals. */
-export function usePayments(data: CustomerServices | undefined) {
-  const catalog = useCatalog();
-  const rows = data?.services.filter((s) => s.opted || s.requested) ?? [];
-  // Which payment carried the joining fee is not recorded: all Pay now = the
-  // Pay now price (differs only if the joining fee is discounted).
-  const joiningMode = rows.filter(isPaid).every((s) => paidMode(s.payment_mode) === "pay_now") ? "pay_now" : "pay_later";
-  const joiningFee = data && !data.first_payment ? (catalog.data?.joining_fee_prices[joiningMode].total ?? null) : null;
-  return {
-    rows,
-    joiningFee,
-    totalPaid: rows.filter(isPaid).reduce((sum, s) => sum + amountOf(s), 0) + (joiningFee ?? 0),
-    payLater: rows.filter((s) => isPaid(s) && isPayLater(s)).length,
-    awaiting: rows.filter((s) => !isPaid(s)).length,
-  };
-}
+export { amountOf, usePayments } from "@/lib/payments";
 
 export function PaymentsTable({ query, viewer }: { query: UseQueryResult<CustomerServices>; viewer: Viewer }) {
   const { rows, joiningFee } = usePayments(query.data);

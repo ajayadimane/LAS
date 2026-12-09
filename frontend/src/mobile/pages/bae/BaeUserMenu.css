@@ -1,0 +1,56 @@
+.bum-wrap { position: relative; min-width: 0; }
+.bum-trigger { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; border-radius: 12px; }
+.bum-trigger:focus-visible { outline: 2px solid var(--m-primary); outline-offset: 3px; }
+.bum-text { display: flex; flex-direction: column; min-width: 0; }
+.bum-text .bae-name { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.bum-chev { color: #6b7280; transition: transform 0.15s ease; }
+.bum-chev.open { transform: rotate(180deg); }
+
+.bum-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 60;
+  width: min(300px, calc(100vw - 28px));
+  padding: 14px 12px 12px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
+  animation: bum-in 0.14s ease-out;
+}
+
+.bum-profile { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+.bum-avatar { width: 44px; height: 44px; font-size: 14px; }
+.bum-profile strong { display: block; font-size: 15px; font-weight: 700; color: #111827; }
+.bum-role { display: block; margin-top: 1px; font-size: 12.5px; color: #6b7280; }
+.bum-id { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 11.5px; color: #4b5563; }
+.bum-id i { width: 6px; height: 6px; border-radius: 50%; background: #10b981; }
+
+.bum-sep { height: 1px; margin: 12px 4px 6px; background: #eef0f2; }
+
+.bum-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  color: #1f2937;
+  text-align: left;
+}
+.bum-item svg { flex-shrink: 0; color: #6b7280; }
+.bum-item > span { flex: 1; min-width: 0; }
+.bum-item:hover { background: #f5f6f8; }
+.bum-item em { font-style: normal; font-size: 11px; white-space: nowrap; }
+.bum-zone { padding: 2px 8px; border-radius: 6px; background: #f1f3f5; color: #4b5563; }
+
+.bum-logout { margin-top: 4px; background: #fdecec; color: #dc2626; }
+.bum-logout svg { color: #dc2626; }
+.bum-logout:hover { background: #fbdcdc; }
+.bum-logout em { color: #ef4444; }
+
+
+@keyframes bum-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }

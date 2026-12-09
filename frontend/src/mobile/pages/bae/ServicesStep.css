@@ -1,0 +1,147 @@
+/* Section header card */
+.sv-head-card {
+  background: #fff;
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 2px 10px rgba(17, 24, 39, 0.05);
+}
+.sv-head-title { display: flex; align-items: center; gap: 10px; }
+.sv-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #dcf5e8;
+  color: var(--m-primary);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.sv-head-title h2 { font-size: 16px; font-weight: 700; color: #111827; }
+.sv-head-card p { font-size: 12px; line-height: 1.5; color: #4b5563; margin: 6px 0 0 32px; }
+
+/* Service cards */
+.sv-list { display: flex; flex-direction: column; gap: 12px; }
+.sv-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.sv-card.selected { border-width: 2px; padding: 13px; }
+
+.sv-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 11px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  border: 1.5px solid #c8cfd6;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.sv-checkbox:checked { background: var(--m-primary); border-color: var(--m-primary); }
+.sv-checkbox:checked::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+.sv-checkbox:focus-visible { outline: 2px solid var(--m-primary); outline-offset: 2px; }
+
+.sv-icon { width: 40px; height: 40px; flex-shrink: 0; object-fit: contain; }
+
+.sv-content { flex: 1; min-width: 0; }
+.sv-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sv-title-row h3 { font-size: 14.5px; font-weight: 700; color: #111827; }
+.sv-price { font-size: 15px; font-weight: 700; flex-shrink: 0; }
+.sv-desc { font-size: 12px; line-height: 1.6; color: #4b5563; margin-top: 4px; }
+
+.sv-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid #a8e6d3;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #374151;
+}
+.sv-note-icon { color: #374151; flex-shrink: 0; margin-top: 1px; }
+.sv-note-link { color: var(--m-primary); font-weight: 600; text-decoration: none; }
+.sv-note-link:hover { text-decoration: underline; }
+
+/* Tones */
+.tone-green { background: #f5faf7; border-color: #cfe6da; }
+.tone-green.selected { background: #f0f7f3; border-color: #1c7350; }
+.tone-green .sv-price { color: #0f5c43; }
+
+.tone-purple { background: #f6f3ff; border-color: #ddd2fa; }
+.tone-purple.selected { border-color: #6d28d9; }
+.tone-purple .sv-price { color: #6d28d9; }
+
+.tone-blue { background: #f0f7fe; border-color: #c9e2f7; }
+.tone-blue.selected { border-color: #0369a1; }
+.tone-blue .sv-price { color: #0369a1; }
+
+.tone-teal { background: #effcf7; border-color: #aeeedb; }
+.tone-teal.selected { border-color: #0f766e; }
+.tone-teal .sv-price { color: #0f5c4a; }
+
+.tone-amber { background: #fffbea; border-color: #f7e7a8; }
+.tone-amber.selected { border-color: #b45309; }
+.tone-amber .sv-price { color: #9a3412; }
+
+.sv-error { font-size: 12px; color: var(--m-danger); text-align: center; }
+
+/* Sticky footer */
+.sv-footer {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid #e5e9e7;
+  box-shadow: 0 -4px 14px rgba(17, 24, 39, 0.05);
+}
+.sv-btn-outline,
+.sv-btn-primary {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.sv-btn-outline { background: #fff; border: 1px solid #cfd6d2; color: #111827; }
+.sv-btn-outline:hover { background: #f6f8f7; }
+.sv-btn-primary { background: var(--m-primary); color: #fff; box-shadow: 0 6px 14px rgba(6, 95, 70, 0.22); }
+.sv-btn-primary:hover { background: var(--m-primary-hover); }
+
+/* Live services: price incl. GST under the fee, details fields of a chosen service. */
+.sv-price small { display: block; font-size: 10.5px; font-weight: 500; color: #6b7280; text-align: right; }
+.sv-details { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #c6e8d4; }

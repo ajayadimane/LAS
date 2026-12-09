@@ -1,0 +1,177 @@
+.po-card {
+  background: #fff;
+  border: 1px solid #e2e8e5;
+  border-radius: 18px;
+  padding: 18px 16px 16px;
+}
+
+/* Header */
+.po-head { display: flex; align-items: flex-start; gap: 12px; }
+.po-head-icon {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #e3f5ec;
+  border: 1px solid #bfe3cf;
+  color: #0b5a40;
+}
+.po-head h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; color: #0f172a; line-height: 1.25; }
+.po-head p { margin-top: 6px; font-size: 13px; line-height: 1.55; color: #4b5563; }
+.po-divider { height: 1px; background: #e5e9e7; margin: 14px 0 16px; }
+
+/* Tiles */
+.po-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.po-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 150px;
+  padding: 14px 12px 14px 14px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+}
+.po-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.po-tile-top span { font-size: 13px; font-weight: 500; }
+.po-tile-top img { width: 32px; height: 32px; object-fit: contain; flex-shrink: 0; }
+.po-tile strong { margin-top: 6px; font-size: 21px; font-weight: 700; letter-spacing: -0.01em; }
+.po-tile p { font-size: 12.5px; line-height: 1.5; }
+
+.t-status { background: #e3f6ec; border-color: #bfe6d0; color: #0b3d2c; }
+.t-status strong { color: #0b3d2c; }
+.t-status p { color: #1f4f3e; }
+
+.t-mode { background: #e3f3f3; border-color: #c4e2e2; color: #134e5e; }
+.t-mode .po-mode-value { margin-top: auto; color: #134e5e; }
+.t-mode p { color: #1e5a68; }
+
+.t-total { background: #cfe8dc; border-color: #b4d8c6; color: #0b3d2c; }
+.t-total strong { color: #0b3d2c; }
+.t-total p { color: #1f4f3e; }
+
+.t-docs { background: #fff4e8; border-color: #f6d9b5; color: #7c2d12; }
+.t-docs p { color: #9a3412; }
+.po-docs-pill {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #f3d3ae;
+  color: #7c2d12;
+  font-size: 13px;
+  font-weight: 600;
+}
+.po-docs-pill.ok { color: #065f46; border-color: #bfe6d0; }
+
+/* Service list */
+.po-list-head { display: flex; align-items: baseline; justify-content: space-between; margin: 20px 0 10px; }
+.po-list-head h3 { font-size: 16px; font-weight: 600; color: #0f172a; }
+.po-list-head span { font-size: 13px; color: #4b5563; }
+
+.po-items { display: flex; flex-direction: column; gap: 12px; }
+.po-item {
+  padding: 14px;
+  border-radius: 14px;
+  background: #f5f7f6;
+  border: 1px solid #e1e6e3;
+}
+.po-item-top { display: flex; align-items: flex-start; gap: 12px; }
+.po-item-icon {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  object-fit: contain;
+}
+.po-fee-icon {
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 1px solid #e1e6e3;
+  color: #374151;
+}
+.po-item-text { flex: 1; min-width: 0; }
+.po-item-text h4 { font-size: 15px; font-weight: 600; color: #0f172a; }
+.po-item-text p { margin-top: 3px; font-size: 13px; line-height: 1.45; color: #4b5563; }
+.po-item-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex-shrink: 0; }
+.po-item-right strong { font-size: 16px; font-weight: 700; color: #0f172a; }
+.po-paid {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #d5f0e2;
+  color: #0b5a40;
+  font-size: 13px;
+  font-weight: 500;
+}
+.po-paid svg { color: #0b5a40; }
+
+.po-item-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e1e6e3;
+}
+.po-item-foot > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.po-item-foot .po-right { align-items: flex-end; }
+.po-label { font-size: 13px; color: #4b5563; }
+.po-txn { font-size: 13.5px; font-weight: 600; color: #0f172a; letter-spacing: 0.02em; word-break: break-all; }
+.po-dash { font-size: 14px; color: #0f172a; }
+
+.po-copy {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #cfd8d3;
+  color: #0b4d3a;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.po-copy:hover { background: #f6f8f7; }
+.po-copy.copied { background: #e3f5ec; border-color: #9fd3b8; }
+
+@media (max-width: 370px) {
+  .po-tile strong { font-size: 18px; }
+  .po-head h2 { font-size: 19px; }
+}
+
+/* Documents tile colour follows upload state */
+.t-docs.partial { background: #fff1f2; border-color: #fbd0d6; color: #9f1239; }
+.t-docs.partial p { color: #be123c; }
+.t-docs.partial .po-docs-pill { background: #fde9c4; border-color: #f6cf86; color: #92400e; }
+.t-docs.all { background: #e9f8f0; border-color: #bfe6d0; color: #0b3d2c; }
+.t-docs.all p { color: #1f4f3e; }
+.t-docs.all .po-docs-pill { color: #065f46; border-color: #bfe6d0; }
+
+/* Collapsible header (customer details page) */
+.po-toggle { width: 100%; text-align: left; color: inherit; }
+.po-toggle-text { flex: 1; min-width: 0; display: block; }
+.po-chevron { flex-shrink: 0; align-self: center; color: #0b5a40; transition: transform 0.2s ease; }
+.po-chevron.open { transform: rotate(180deg); }
+.po-toggle:focus-visible { outline: 2px solid var(--m-primary); outline-offset: 4px; border-radius: 10px; }
+
+/* Live states (the design showed only "Paid"). */
+.t-status.pending { background: #fff1f2; border-color: #fbd0d6; color: #9f1239; }
+.t-status.pending strong, .t-status.pending p { color: #9f1239; }
+.t-status.waiting { background: #fff7e6; border-color: #f6dca6; color: #92400e; }
+.t-status.waiting strong, .t-status.waiting p { color: #92400e; }
+.po-paid.warning { color: #92400e; background: #fff7e6; border-color: #f6dca6; }
+.po-paid.warning svg { color: #d97706; }
+.po-paid.danger { color: #b91c1c; background: #fff1f2; border-color: #fbd0d6; }
+.po-paid.danger svg { color: #b91c1c; }
+.po-paid.neutral { color: #475569; background: #f1f5f9; border-color: #e2e8f0; }
+.po-paid.neutral svg { color: #64748b; }
+.po-note { margin-top: 10px; }

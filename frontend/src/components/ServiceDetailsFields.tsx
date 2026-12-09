@@ -9,21 +9,8 @@ import { Input } from "@/components/ui/Input";
  * or request without them, so the forms block until they are filled in.
  */
 
-const clean = (v: string | undefined) => (v ?? "").replace(/\s+/g, " ").trim();
-/** "NA" is how the vendor says "not set", so it is no answer. */
-const given = (v: string | undefined) => clean(v) !== "" && clean(v).toUpperCase() !== "NA";
-
-/** Every detail of every chosen service is filled in. */
-export const detailsComplete = (services: CatalogService[], values: ServiceDetails) =>
-  services.every((s) => s.details.every((d) => given(values[s.code]?.[d.key])));
-
-/** The request's `details`: only chosen services that ask for any, trimmed. */
-export const detailsPayload = (services: CatalogService[], values: ServiceDetails): ServiceDetails =>
-  Object.fromEntries(
-    services
-      .filter((s) => s.details.length)
-      .map((s) => [s.code, Object.fromEntries(s.details.map((d) => [d.key, clean(values[s.code]?.[d.key])]))]),
-  );
+export { detailsComplete, detailsPayload } from "@/lib/serviceDetails";
+import { given } from "@/lib/serviceDetails";
 
 /** A leading icon per detail key; anything new gets a pencil. */
 const DETAIL_ICONS: Record<string, IconName> = { bank_name: "bank", project_name: "clipboard" };

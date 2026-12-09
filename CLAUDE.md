@@ -465,5 +465,14 @@ is the lock.
   The UI's `VITE_BASE_PATH` sets Vite `base` and the router `basename`;
   `VITE_API_BASE_PATH` must equal the backend's `CONTEXT_PATH`. Both are
   build-time, so changing one needs a rebuild.
+- **Mobile layout** (user, 2026-12-08; the colleague's phone design, `LAS_mobile_ui`): a second
+  component tree in `src/mobile/` (own per-component CSS, no Tailwind, no `src/components/ui`),
+  sharing `src/api`, `src/auth`, `src/lib` and the URLs. `App.tsx` wraps each route in
+  `<Responsive web mobile>`; phones (`max-width: 767px`) get the lazy mobile page, overridable
+  with `?layout=mobile|web|auto` (saved in localStorage `las.layout`). Mobile CSS is scoped under
+  `.m-app` with `--m-*` tokens, and Tailwind's content globs leave `src/mobile` out. Logic both
+  layouts need lives in `src/lib` (`otpFlow`, `reportState`, `serviceProgress`, `payments`,
+  `customerFilters`, `feedback`, `serviceDetails`): a feature change goes there, then into both
+  trees. No backend = a "Coming soon" badge (`ui/States.tsx` `Soon`).
 - Commands (run in `frontend/`): `npm install`, `npm run dev` (port 5173),
   `npm run build` (type-checks first), `npm run typecheck`.

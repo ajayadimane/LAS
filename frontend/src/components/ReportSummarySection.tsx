@@ -1,28 +1,14 @@
-import { analysisFailed } from "@/api/reportLock";
-import { ApiError } from "@/api/client";
+import type { ApiError } from "@/api/client";
 import type { ReportAnnexures, ReportSummary } from "@/api/services";
 import { Button } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { KpiCard } from "@/components/ui/KpiCard";
-import { StatusPill, type Tone } from "@/components/ui/StatusPill";
+import { StatusPill } from "@/components/ui/StatusPill";
+import { READINESS_COPY, reportView } from "@/lib/reportState";
 import { cn } from "@/lib/cn";
-import { isCustomerPaymentDue } from "@/components/ReportPaymentDue";
 import { AnalysisCountdown } from "@/components/AnalysisCountdown";
 import type { ReactNode } from "react";
 import { inrShort, moneyToRupees, parseFinancialNumber } from "@/lib/format";
-
-const READINESS_COPY: Record<ReportSummary["readiness_status"], { label: string; tone: Tone }> = {
-  READY_FOR_SUBMISSION_REVIEW: { label: "Ready for submission review", tone: "success" },
-  CORRECTIONS_REQUIRED: { label: "Corrections required", tone: "warning" },
-  EXPERT_REVIEW_REQUIRED: { label: "Needs expert review", tone: "warning" },
-  INSUFFICIENT_INFORMATION: { label: "Insufficient information", tone: "neutral" },
-};
-
-/** The 403 "not available yet" body: { detail: { detail, status, reasons } }. */
-interface LockedBody {
-  /** started_at: when the current analysis started, sent while QUEUED/RUNNING. */
-  detail?: { detail?: string; status?: string; reasons?: string[]; started_at?: string };
-}
 
 /**
  * Section 17's report status card: readiness, Must/Should/Good finding
@@ -57,21 +43,21 @@ export function ReportSummarySection({
   /** Shown instead of the generic "not available yet" while a Pay later customer still owes the amount. */
   paymentDue?: ReactNode;
 }) {
-  const locked = (summaryError?.body as LockedBody | undefined)?.detail;
+  const view = reportView(summary, summaryPending, summaryError, !!paymentDue);
 
-  if (summaryPending) {
+  if (view.kind === "pending") {
     return <p className="mt-3 text-sm text-muted-foreground">Checking for a report…</p>;
   }
 
-  if (summaryError?.status === 404) {
+  if (view.kind === "none") {
     return <p className="mt-3 text-sm text-muted-foreground">No analysis has been run for this document yet.</p>;
   }
 
-  if (summaryError?.status === 403 && isCustomerPaymentDue(locked?.reasons) && paymentDue) {
+  if (view.kind === "payment_due") {
     return <>{paymentDue}</>;
   }
 
-  if (analysisFailed(summaryError)) {
+  if (view.kind === "failed") {
     return (
       <div className="mt-3 rounded-xl border border-warning-foreground/20 bg-warning/40 px-3 py-2.5 text-sm text-warning-foreground">
         <p className="font-semibold">The analysis could not be completed.</p>
@@ -80,51 +66,52 @@ export function ReportSummarySection({
     );
   }
 
-  if (summaryError?.status === 403 && locked?.started_at) {
-    return <AnalysisCountdown startedAt={locked.started_at} className="mt-3" />;
+  if (view.kind === "running") {
+    return <AnalysisCountdown startedAt={view.startedAt} className="mt-3" />;
   }
 
-  if (summaryError?.status === 403) {
+  if (view.kind === "locked") {
     return (
       <div className="mt-3">
         <p className="text-sm text-muted-foreground">
-          Analysis {locked?.status ? `is ${locked.status.toLowerCase()}` : "is not available yet"} -- this
+          Analysis {view.status ? `is ${view.status.toLowerCase()}` : "is not available yet"} -- this
           updates automatically once it finishes.
         </p>
-        {!!locked?.reasons?.length && (
+        {!!view.reasons.length && (
           <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
-            {locked.reasons.map((r) => <li key={r}>{r}</li>)}
+            {view.reasons.map((r) => <li key={r}>{r}</li>)}
           </ul>
         )}
       </div>
     );
   }
 
-  if (summaryError) {
-    return <p className="mt-3 text-sm text-destructive">{summaryError.message}</p>;
+  if (view.kind === "error") {
+    return <p className="mt-3 text-sm text-destructive">{view.message}</p>;
   }
 
-  if (!summary) return null;
+  if (view.kind === "empty") return null;
+  const s = view.summary;
 
-  const readiness = READINESS_COPY[summary.readiness_status];
-  const fo = summary.financial_overview;
+  const readiness = READINESS_COPY[s.readiness_status];
+  const fo = s.financial_overview;
   const firstYearDscr = parseFinancialNumber(fo.first_year_dscr?.computed_value);
 
   return (
     <div className="mt-4 space-y-6">
       <div className="flex flex-wrap items-center gap-2">
         <StatusPill tone={readiness.tone} icon={readiness.tone === "success" ? "checkcircle" : "alert"}>{readiness.label}</StatusPill>
-        {summary.critical_findings_count > 0 && (
-          <StatusPill tone="danger" icon="alertcircle">{summary.critical_findings_count} critical finding(s)</StatusPill>
+        {s.critical_findings_count > 0 && (
+          <StatusPill tone="danger" icon="alertcircle">{s.critical_findings_count} critical finding(s)</StatusPill>
         )}
       </div>
 
       <div>
         <h4 className="font-bold">Correction Summary</h4>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <KpiCard label="Must Fix" value={summary.must_fix_count} tone="warning" icon="alertcircle" toneText caption="Critical corrections" />
-          <KpiCard label="Should Fix" value={summary.should_fix_count} tone="info" icon="sliders" toneText caption="Recommended corrections" />
-          <KpiCard label="Good to Fix" value={summary.good_to_fix_count} tone="success" icon="bulb" toneText caption="Optional improvements" />
+          <KpiCard label="Must Fix" value={s.must_fix_count} tone="warning" icon="alertcircle" toneText caption="Critical corrections" />
+          <KpiCard label="Should Fix" value={s.should_fix_count} tone="info" icon="sliders" toneText caption="Recommended corrections" />
+          <KpiCard label="Good to Fix" value={s.good_to_fix_count} tone="success" icon="bulb" toneText caption="Optional improvements" />
         </div>
       </div>
 
@@ -144,9 +131,9 @@ export function ReportSummarySection({
       <div>
         <p className="text-xs font-semibold text-muted-foreground">Report Information</p>
         <div className="mt-2 flex flex-wrap gap-2 text-sm">
-          <InfoChip icon="clipboard">{summary.outstanding_clarifications_count} outstanding corrections/clarifications.</InfoChip>
-          <InfoChip icon="report">{summary.evidence_references_count} evidence references.</InfoChip>
-          <InfoChip icon="history">Version {summary.version}.</InfoChip>
+          <InfoChip icon="clipboard">{s.outstanding_clarifications_count} outstanding corrections/clarifications.</InfoChip>
+          <InfoChip icon="report">{s.evidence_references_count} evidence references.</InfoChip>
+          <InfoChip icon="history">Version {s.version}.</InfoChip>
         </div>
       </div>
 

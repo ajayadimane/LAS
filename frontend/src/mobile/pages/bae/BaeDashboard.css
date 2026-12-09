@@ -1,0 +1,273 @@
+.bae-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: linear-gradient(180deg, #f5f4ef 0%, #f1f0ea 100%);
+  padding: 16px 14px 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bae-page a { text-decoration: none; color: inherit; }
+
+/* Header */
+.bae-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bae-user { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.bae-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #DCEEE7;
+  border: 1px solid #c6e3d4;
+  color: var(--m-primary);
+  font-size: 13px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.bae-greet { font-size: 11px; color: #6b7280; }
+.bae-name { font-size: 15px; font-weight: 700; color: #111827; line-height: 1.2; }
+
+.bae-escalation-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  background: #fff;
+  border: 1px solid #d6dae0;
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.06);
+  font-size: 13px;
+  font-weight: 500;
+  color: #111827;
+  flex-shrink: 0;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.bae-escalation-btn svg { color: #4b5563; }
+.bae-escalation-btn:hover { border-color: #c3c8d0; box-shadow: 0 3px 10px rgba(17, 24, 39, 0.1); }
+.bae-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+/* Wallet */
+.bae-wallet {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 16px 14px 14px;
+  color: #fff;
+  background: linear-gradient(140deg, #23805e 0%, #11573f 45%, #0a3d2c 100%);
+  box-shadow: 0 12px 24px rgba(10, 61, 44, 0.25);
+}
+.bae-wallet::after {
+  content: '';
+  position: absolute;
+  top: -60px;
+  right: -40px;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.12), transparent 70%);
+  pointer-events: none;
+}
+.bae-wallet-head { display: flex; align-items: center; justify-content: space-between; }
+.bae-wallet-label { font-size: 11px; color: rgba(255, 255, 255, 0.75); }
+.bae-wallet-amount { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 8px 0 14px; }
+.bae-wallet-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.bae-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 62px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.bae-stat span { font-size: 10px; line-height: 1.3; color: rgba(255, 255, 255, 0.7); }
+.bae-stat strong { font-size: 14px; font-weight: 700; }
+.bae-stat em { font-style: normal; font-weight: 500; font-size: 12px; color: #9fe0c3; }
+
+/* Needs you today */
+.bae-section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.bae-section-head h4 {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+.bae-pending-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dcf3e6;
+  color: var(--m-primary);
+  font-size: 10px;
+  font-weight: 600;
+}
+.bae-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 0 -14px;
+  padding: 0 14px 4px;
+  scrollbar-width: none;
+}
+.bae-chips::-webkit-scrollbar { display: none; }
+.bae-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 16px 0 12px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.chip-rupee {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fde3c6;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.chip-img { width: 16px; height: 16px; object-fit: contain; }
+/* Custom scroll bar under chips */
+.bae-scrollbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 62%;
+  max-width: 280px;
+  margin: 8px auto 0;
+}
+.bae-scroll-track {
+  position: relative;
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: #e2e6ea;
+  overflow: hidden;
+}
+.bae-scroll-thumb {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: #64748b;
+  transition: left 0.08s linear;
+}
+.bae-scroll-arrow {
+  font-size: 10px;
+  line-height: 1;
+  color: #64748b;
+  padding: 2px;
+}
+.bae-scroll-arrow:disabled { color: #c3c9d1; cursor: default; }
+
+.chip-orange { background: #fff4e8; border-color: #f8dcbc; color: #92400e !important; }
+.chip-blue { background: #edf4ff; border-color: #c4d8fb; color: #1d4ed8 !important; }
+.chip-blue svg { color: #1d4ed8; }
+.chip-red { background: #fff0f1; border-color: #f8c9cf; color: #c8102e !important; }
+
+/* Tiles */
+.bae-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bae-tile {
+  position: relative;
+  overflow: hidden;
+  min-height: 150px;
+  padding: 14px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  background-color: #fbfbf8;
+  box-shadow: 0 4px 14px rgba(17, 24, 39, 0.06), 0 1px 2px rgba(17, 24, 39, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 0.1s;
+}
+.bae-tile:active { transform: scale(0.98); }
+.bae-tile-top { display: flex; justify-content: space-between; align-items: flex-start; position: relative; z-index: 1; }
+.bae-tile-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 10px rgba(17, 24, 39, 0.07);
+}
+.bae-tile-icon img { width: 22px; height: 22px; object-fit: contain; }
+.bae-tile-right { display: flex; align-items: flex-start; gap: 6px; }
+.bae-tile-count { font-size: 28px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+.bae-tile-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(17, 24, 39, 0.06);
+  display: grid;
+  place-items: center;
+}
+.bae-tile-text { position: relative; z-index: 1; margin-top: 18px; }
+.bae-tile-text h3 { font-size: 15px; font-weight: 700; color: #1f2937; letter-spacing: -0.01em; }
+.bae-tile-text p { font-size: 12px; line-height: 1.4; color: #6b7280; margin-top: 3px; }
+
+.bae-tile-watermark {
+  position: absolute;
+  right: -6px;
+  bottom: -10px;
+  width: 92px;
+  height: 92px;
+  pointer-events: none;
+}
+.bae-tile-watermark svg { width: 100%; height: 100%; }
+
+/* Tones: soft color glow from the top-left corner fading to near-white */
+.tone-mint {
+  background-image: radial-gradient(circle at 0% 0%, #d6f5e6 0%, rgba(232, 248, 240, 0.6) 45%, rgba(251, 251, 248, 0) 80%);
+}
+.tone-mint .bae-tile-icon { color: #0f5c4a; }
+.tone-mint .bae-tile-arrow { color: #2a9d7f; }
+.tone-mint .bae-tile-watermark { color: rgba(15, 92, 74, 0.06); }
+
+.tone-teal {
+  background-image: radial-gradient(circle at 0% 0%, #d2f6ee 0%, rgba(228, 248, 243, 0.6) 45%, rgba(251, 251, 248, 0) 80%);
+}
+.tone-teal .bae-tile-icon { color: #0f5c4a; }
+.tone-teal .bae-tile-count { color: #0f4f44; }
+.tone-teal .bae-tile-arrow { color: #2fb39a; }
+.tone-teal .bae-tile-watermark { color: rgba(15, 92, 74, 0.06); }
+
+.tone-amber {
+  background-image: radial-gradient(circle at 0% 0%, #fdf0c8 0%, rgba(253, 245, 222, 0.6) 45%, rgba(251, 251, 248, 0) 80%);
+}
+.tone-amber .bae-tile-icon { color: #a8520f; }
+.tone-amber .bae-tile-count { color: #8a3f0a; }
+.tone-amber .bae-tile-arrow { color: #c4783a; }
+.tone-amber .bae-tile-watermark { color: rgba(168, 82, 15, 0.07); }
+
+.tone-rose {
+  background-image: radial-gradient(circle at 0% 0%, #fde1e4 0%, rgba(253, 236, 238, 0.6) 45%, rgba(251, 251, 248, 0) 80%);
+}
+.tone-rose .bae-tile-icon { color: #d61f45; }
+.tone-rose .bae-tile-count { color: #c8102e; }
+.tone-rose .bae-tile-arrow { color: #e0566e; }
+.tone-rose .bae-tile-watermark { color: rgba(214, 31, 69, 0.06); }
