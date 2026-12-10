@@ -13,18 +13,11 @@ import { readCustomerPayment, readDocsColumn, readPaymentMode, readServiceStatus
 import { initials, inr } from "@/lib/format";
 import { serviceIcon } from "@/lib/serviceIcons";
 import { paths } from "@/routes";
+import { CUSTOMER_FILTERS, filterCounts, matchesFilter, matchesSearch, type CustomerFilter } from "@/lib/customerFilters";
 
 /** The BA's customer list (filters, search, paging), shared by the dashboard and the Customers page. */
 
-type Filter = "all" | "awaiting" | "not-uploaded" | "pending" | "no-services";
-type FilterTone = "navy" | "info" | "warning" | "danger" | "violet";
-
-const matches = (c: BdCustomer, filter: Filter) =>
-  filter === "all" ||
-  (filter === "awaiting" && readDocsColumn(c.doc_status, c.services).bucket === "awaiting") ||
-  (filter === "not-uploaded" && readDocsColumn(c.doc_status, c.services).bucket === "not-uploaded") ||
-  (filter === "pending" && readCustomerPayment(c).bucket === "pending") ||
-  (filter === "no-services" && c.services.length === 0);
+type Filter = CustomerFilter;
 
 export function BdCustomerList({ bdId, pageSize = 5, className }: { bdId: string; pageSize?: number; className?: string }) {
   const navigate = useNavigate();
@@ -35,38 +28,18 @@ export function BdCustomerList({ bdId, pageSize = 5, className }: { bdId: string
   const PAGE_SIZE = pageSize;
 
   const customers = useMemo(() => query.data?.customers ?? [], [query.data]);
-  const counts = useMemo(
-    () => ({
-      all: customers.length,
-      awaiting: customers.filter((c) => matches(c, "awaiting")).length,
-      "not-uploaded": customers.filter((c) => matches(c, "not-uploaded")).length,
-      pending: customers.filter((c) => matches(c, "pending")).length,
-      "no-services": customers.filter((c) => matches(c, "no-services")).length,
-    }),
-    [customers],
-  );
+  const counts = useMemo(() => filterCounts(customers), [customers]);
 
-  const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const qDigits = q.replace(/\D/g, "");
-    return customers.filter(
-      (c) =>
-        matches(c, filter) &&
-        (!q || fullName(c).toLowerCase().includes(q) || (qDigits !== "" && (c.mobile_number ?? "").includes(qDigits))),
-    );
-  }, [customers, filter, search]);
+  const visible = useMemo(
+    () => customers.filter((c) => matchesFilter(c, filter) && matchesSearch(c, search)),
+    [customers, filter, search],
+  );
 
   // Back to page 1 whenever the view changes; the vendor has no paging, so this is client-side.
   useEffect(() => setPage(1), [filter, search]);
   const pageRows = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const chips: Array<[Filter, string, FilterTone]> = [
-    ["all", "All", "navy"],
-    ["awaiting", "Docs awaiting report", "info"],
-    ["not-uploaded", "Docs not uploaded", "warning"],
-    ["pending", "Payment pending", "danger"],
-    ["no-services", "No services opted", "violet"],
-  ];
+  const chips = CUSTOMER_FILTERS;
 
   return (
     <section className={cn("overflow-hidden rounded-2xl border bg-card shadow-card", className)}>

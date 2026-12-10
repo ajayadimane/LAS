@@ -124,6 +124,13 @@ class DprNotAcceptedError(DocumentNotAllowedError):
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
         self.reason = reason
+        # NAME_MISMATCH on a dashboard upload (user, 2026-12-10): may the
+        # uploader go ahead anyway? "CONFIRM" (Pay now, or Pay later already
+        # settled: ask yes/no), "PAY_NOW_REQUIRED" (Pay later still owed:
+        # settle by QR first, `amount_due`), None (no override: email intake).
+        self.override: str | None = None
+        self.amount_due: int | None = None
+        self.due_service: str | None = None
 
 
 class DprCheckUnavailableError(RuntimeError):

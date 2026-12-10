@@ -1,18 +1,23 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { downloadMyDocument, useMyDues, useUploadMyDocument, useUploadMyDocumentForAnalysis } from "@/api/customer";
 import { dueCode, type CustomerService, type Pricing } from "@/api/services";
-import { useReportEtaMinutes } from "@/components/AnalysisCountdown";
+import { useReportEtaMinutes } from "@/lib/reportState";
 import { CustomerAnalysisReport } from "@/components/CustomerAnalysisReport";
 import { Button } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { StatusPill, type Tone } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
-import { isGuaranteed, readPaymentMode } from "@/lib/customerStatus";
+import { readPaymentMode } from "@/lib/customerStatus";
+import {
+  SERVICE_STEPS, canUploadNow, customerUploadMessage, isPayLater, isRejected, nextStep, payLabel, serviceProgress, serviceStatus, statusKey,
+} from "@/lib/serviceProgress";
 import { inr } from "@/lib/format";
 import { gstText, paidMode } from "@/lib/pricing";
 import { serviceIcon } from "@/lib/serviceIcons";
 import { DPR_CHECKING, acceptAttr, fileProblem, formatsLabel, sizeLabel, useUploadLimits } from "@/lib/uploads";
+import { uploadErrorText, useNameMismatchFlow } from "@/lib/dprMismatch";
+import { DprMismatchDialog } from "@/components/DprMismatchDialog";
 
 /**
  * Everything about one of the customer's own services in one place: what was
@@ -20,50 +25,9 @@ import { DPR_CHECKING, acceptAttr, fileProblem, formatsLabel, sizeLabel, useUplo
  * "My services" or an opted card in "Our Services".
  */
 
-export const SERVICE_STEPS = ["Opted", "Upload", "Approval", "Analysis", "Report"] as const;
-
-export const statusKey = (raw: string | null) => (raw ?? "").trim().toUpperCase().replace(/[\s-]+/g, "_");
-export const isPayLater = (s: CustomerService) => isGuaranteed(s.payment_mode);
-export const isRejected = (s: CustomerService) => statusKey(s.status) === "REJECTED";
-
-/** How many of SERVICE_STEPS are done (0 = still waiting on the BA). */
-export function serviceProgress(s: CustomerService): number {
-  if (s.requested) return 0;
-  switch (statusKey(s.status)) {
-    case "OPTED": return 1;
-    case "REJECTED": return 1;
-    case "DOCS_UPLOADED": return 2;
-    case "APPROVED": return 3;
-    case "REPORT_READY": return 5;
-    default: return 1;
-  }
-}
-
-export function serviceStatus(s: CustomerService): { label: string; tone: Tone } {
-  if (s.requested) {
-    return isPayLater(s)
-      ? { label: "Waiting for BA guarantee", tone: "warning" }
-      : { label: "Waiting for BA to confirm payment", tone: "warning" };
-  }
-  switch (statusKey(s.status)) {
-    case "OPTED": return { label: "Upload documents", tone: "neutral" };
-    case "DOCS_UPLOADED": return { label: "Awaiting report", tone: "info" };
-    case "APPROVED": return { label: "Analysis in progress", tone: "info" };
-    case "REJECTED": return { label: "Documents rejected: upload again", tone: "warning" };
-    case "REPORT_READY": return { label: "Report ready", tone: "success" };
-    default: return { label: s.status ?? "Not started", tone: "neutral" };
-  }
-}
-
-/** The line under the service name: how it is being paid. */
-export function payLabel(s: CustomerService) {
-  if (s.requested) return isPayLater(s) ? "Pay later" : "Pay now";
-  if (statusKey(s.payment_status) === "PROCESSING") return "Payment processing";
-  return isPayLater(s) ? "Pay later" : "Paid";
-}
-
-/** The customer can upload this service's document right now. */
-export const canUploadNow = (s: CustomerService) => s.can_upload && !s.parent && (!s.document || isRejected(s));
+export {
+  SERVICE_STEPS, canUploadNow, isPayLater, isRejected, payLabel, serviceProgress, serviceStatus, statusKey,
+} from "@/lib/serviceProgress";
 
 /** Upload and view of one service's document, shared by the table row and the details sheet. */
 export function useServiceDocument(s: CustomerService) {
@@ -75,6 +39,17 @@ export function useServiceDocument(s: CustomerService) {
   const [opening, setOpening] = useState(false);
   const limits = useUploadLimits();
   const etaMinutes = useReportEtaMinutes();
+  // A DPR not in my name: asked "analyse it anyway?" (src/lib/dprMismatch.ts).
+  const mismatch = useNameMismatchFlow();
+  const sendAnalysed = (file: File, acceptNameMismatch = false) =>
+    analysed.mutate({ code: s.code, file, acceptNameMismatch }, {
+      onSuccess: (res) => {
+        mismatch.close();
+        const msg = customerUploadMessage(file.name, res, etaMinutes);
+        toast(msg.text, msg.ok ? "success" : "default");
+      },
+      onError: (e) => { mismatch.catch(file, e); },
+    });
   const onFile = (file: File | undefined) => {
     if (!file) return;
     const problem = fileProblem(file, limits);
@@ -83,22 +58,10 @@ export function useServiceDocument(s: CustomerService) {
       return;
     }
     if (!s.analysed) {
-      plain.mutate({ code: s.code, file }, { onSuccess: () => toast(`${file.name} uploaded: sent for review`, "success") });
+      plain.mutate({ code: s.code, file }, { onSuccess: () => toast(customerUploadMessage(file.name, null, etaMinutes).text, "success") });
       return;
     }
-    analysed.mutate({ code: s.code, file }, {
-      onSuccess: (res) => {
-        if (res.wallet_storage_status === "FAILED") {
-          toast(`${file.name} could not be saved. Please try again.`, "default");
-        } else if (res.analysis_status === "QUEUED") {
-          toast(`${file.name} uploaded: analysis started. Your report will be ready in about ${etaMinutes} minutes.`, "success");
-        } else if (res.analysis_status === "RATE_LIMITED") {
-          toast(`${file.name} uploaded. Today's analysis limit is reached; please try again tomorrow.`, "default");
-        } else {
-          toast(`${file.name} uploaded. Analysis could not start: please tell your BA.`, "default");
-        }
-      },
-    });
+    sendAnalysed(file);
   };
   const view = async () => {
     setOpening(true);
@@ -110,11 +73,15 @@ export function useServiceDocument(s: CustomerService) {
       setOpening(false);
     }
   };
-  return { upload, onFile, opening, view };
+  const mismatchDialog = (
+    <DprMismatchDialog flow={mismatch} busy={analysed.isPending}
+      onProceed={() => mismatch.pending && sendAnalysed(mismatch.pending.file, true)} />
+  );
+  return { upload, onFile, opening, view, mismatchDialog };
 }
 
 export function UploadButton({ service, className, label = "Upload" }: { service: CustomerService; className?: string; label?: string }) {
-  const { upload, onFile } = useServiceDocument(service);
+  const { upload, onFile, mismatchDialog } = useServiceDocument(service);
   const limits = useUploadLimits();
   return (
     <span className="inline-flex flex-col gap-1">
@@ -124,7 +91,8 @@ export function UploadButton({ service, className, label = "Upload" }: { service
         <input type="file" accept={acceptAttr(limits.allowed_types)} className="sr-only" disabled={upload.isPending}
           onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
       </label>
-      {upload.isError && <span className="text-xs text-destructive">{upload.error.message}</span>}
+      {uploadErrorText(upload) && <span className="text-xs text-destructive">{uploadErrorText(upload)}</span>}
+      {mismatchDialog}
     </span>
   );
 }
@@ -178,23 +146,6 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "payment", label: "Payment", icon: "rupee" },
   { id: "report", label: "Report", icon: "report" },
 ];
-
-/** What the customer should do next, as one sentence. */
-function nextStep(s: CustomerService): { text: string; icon: IconName; tone: Tone } {
-  if (s.requested) {
-    return isPayLater(s)
-      ? { text: "Your BA has been asked to stand guarantor. Uploads open once they confirm.", icon: "clock", tone: "warning" }
-      : { text: "Your BA is confirming your payment. Uploads open once they do.", icon: "clock", tone: "warning" };
-  }
-  if (isRejected(s)) return { text: "Your document was rejected. Please upload a corrected one.", icon: "alert", tone: "warning" };
-  switch (statusKey(s.status)) {
-    case "OPTED": return { text: "Upload your document to start the service.", icon: "upload", tone: "info" };
-    case "DOCS_UPLOADED": return { text: "Your document is with our team. We'll let you know when the report is ready.", icon: "clock", tone: "info" };
-    case "APPROVED": return { text: "Your document is approved and the analysis is under way.", icon: "chartsearch", tone: "info" };
-    case "REPORT_READY": return { text: "Your report is ready to view and download.", icon: "checkcircle", tone: "success" };
-    default: return { text: "We'll update this as your service moves along.", icon: "info", tone: "neutral" };
-  }
-}
 
 const toneBox: Record<Tone, string> = {
   success: "border-success-foreground/20 bg-success/60 text-success-foreground",

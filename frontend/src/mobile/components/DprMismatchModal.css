@@ -1,0 +1,14 @@
+/* "This DPR is not in the customer's name" (DprMismatchModal.tsx). */
+.dm-text { font-size: 15px; line-height: 1.5; color: #0f172a; }
+.dm-note { margin-top: 12px; font-size: 13px; line-height: 1.45; color: #64748b; }
+.dm-err { margin-top: 10px; font-size: 13px; color: #b91c1c; }
+.dm-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 4px; text-align: center; }
+.dm-qr span { font-size: 14px; color: #334155; }
+.dm-actions { display: flex; gap: 10px; margin-top: 18px; }
+.dm-actions button {
+  flex: 1; min-height: 44px; border-radius: 12px; font-size: 15px; font-weight: 600;
+}
+.dm-actions .yes { border: 0; background: #1d6b52; color: #fff; }
+.dm-actions .yes:disabled { background: #a7c4b8; }
+.dm-actions .no { border: 1px solid #cbd5e1; background: #fff; color: #334155; }
+.dm-actions .no:disabled { opacity: 0.6; }

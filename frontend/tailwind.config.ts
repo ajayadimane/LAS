@@ -10,7 +10,8 @@ const tokens = [
 ];
 
 export default {
-  content: ["./index.html", "./src/**/*.{ts,tsx}"],
+  // src/mobile has its own CSS and is left out, so its class names never turn into utilities.
+  content: ["./index.html", "./src/*.{ts,tsx}", "./src/{api,auth,components,data,lib,pages}/**/*.{ts,tsx}"],
   theme: {
     extend: {
       fontFamily: {

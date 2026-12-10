@@ -175,6 +175,41 @@ def requeue_failed(engine, run_id: str) -> bool:
     return row is not None
 
 
+def set_name_override(engine, run_id: str, by: str | None) -> None:
+    """Record (or, with `by=None`, clear) that this run's DPR does not name
+    the customer and `by` ('customer' / 'bd:<id>') confirmed it should be
+    analysed anyway (migration 019). Set per upload: the latest upload of
+    the run's document decides."""
+    with engine.begin() as db:
+        db.execute(
+            text("""
+            UPDATE dpr_analysis_runs
+            SET name_override_by = CAST(:by AS TEXT),
+                name_override_at = CASE WHEN CAST(:by AS TEXT) IS NULL THEN NULL
+                                        ELSE CURRENT_TIMESTAMP END
+            WHERE run_id = :id
+        """),
+            {"id": run_id, "by": by},
+        )
+
+
+def get_name_override(conn, run_id: str) -> dict | None:
+    """{'by_role': 'customer'|'bd', 'at': iso} for a run whose DPR was
+    analysed despite not naming the customer; None otherwise. Never the
+    BD's id: the report is shown to the customer too."""
+    row = conn.execute(
+        text(
+            "SELECT name_override_by, name_override_at FROM dpr_analysis_runs "
+            "WHERE run_id = :id"
+        ),
+        {"id": run_id},
+    ).first()
+    if row is None or not row[0]:
+        return None
+    by_role = "bd" if str(row[0]).startswith("bd:") else "customer"
+    return {"by_role": by_role, "at": row[1].isoformat() if row[1] else None}
+
+
 def claim(engine, run_id: str, *, lease_seconds: int = 900) -> str | None:
     token = str(uuid4())
     with engine.begin() as db:

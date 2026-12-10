@@ -68,6 +68,7 @@ def queue_analysis(
     wallet_status: str,
     wallet_error: str | None = None,
     wallet_reference: str | None = None,
+    name_override_by: str | None = None,
 ) -> tuple[str, str | None]:
     """Queue the DPR analysis of a document already in hand; returns
     (analysis_status, run_id). Shared by the upload endpoints above and the
@@ -75,6 +76,8 @@ def queue_analysis(
     DPR database or staging key; RATE_LIMITED past the per-customer daily cap;
     ALREADY_ANALYSED when this exact document was already analysed (its run
     is COMPLETED; re-uploading a FAILED one queues it again).
+    `name_override_by` ('customer' / 'bd:<id>'): the DPR does not name the
+    customer and they confirmed it anyway; recorded on the run (None clears).
     Never runs analysis inline: scripts/dpr_worker.py picks it up."""
     key = settings.dpr_staging_encryption_key
     if engine is None or key is None:
@@ -84,7 +87,12 @@ def queue_analysis(
         mark_wallet_retry,
         mark_wallet_stored,
     )
-    from app.services.dpr_agentic.jobs import get_run, requeue_failed, submit_capped
+    from app.services.dpr_agentic.jobs import (
+        get_run,
+        requeue_failed,
+        set_name_override,
+        submit_capped,
+    )
     from app.services.dpr_agentic.upload_staging import stage_upload
 
     # Per-customer cap, across all their services -- never blocks the
@@ -118,6 +126,7 @@ def queue_analysis(
         # FAILED (now requeued) or QUEUED: (re)stage below. A QUEUED run
         # with no staged bytes (stage_upload failed last time) is never
         # listed for a worker until they are there.
+    set_name_override(engine, run_id, name_override_by)
     init_branches(engine, run_id)
     stage_upload(
         engine,
@@ -150,13 +159,82 @@ def gemini_for_upload_check(http_client, settings: Settings):
     )
 
 
+NAME_OVERRIDE_CONFIRM = "CONFIRM"
+NAME_OVERRIDE_PAY_NOW_REQUIRED = "PAY_NOW_REQUIRED"
+
+
+def name_override_state(
+    engine, person_id: str, view, settings: Settings
+) -> tuple[str, int | None, str]:
+    """May the uploader analyse a DPR that does not name the customer?
+    (user, 2026-12-10). Only a customer who has paid: Pay now, or Pay later
+    with the dues settled -> CONFIRM (ask yes/no). Pay later still owed (no
+    dues row counts as owed, fail closed; joining_now is stored as Pay later)
+    -> PAY_NOW_REQUIRED, with the amount owed for this service when known:
+    settling it by QR (the BA confirms receipt) makes it CONFIRM. The last
+    item is the service's key in /dues (`code`, or `code#round`), which the
+    BA's "customer has paid" confirms."""
+    from app.services.dues import dues_for, is_owed, view_due_code
+
+    key = view_due_code(view)
+    pay_later = (view.payment_mode or "").casefold() == (
+        settings.payment_mode_pay_later.casefold()
+    )
+    if engine is None:
+        # No dues record to read: a Pay later service cannot be shown paid.
+        owed = pay_later or bool(view.round)
+        state = NAME_OVERRIDE_PAY_NOW_REQUIRED if owed else NAME_OVERRIDE_CONFIRM
+        return state, None, key
+    if not is_owed(engine, person_id, view, settings):
+        return NAME_OVERRIDE_CONFIRM, None, key
+    amount = next(
+        (d.amount for d in dues_for(engine, person_id) if d.service_code == key),
+        None,
+    )
+    return NAME_OVERRIDE_PAY_NOW_REQUIRED, amount, key
+
+
+def name_override_details(exc) -> dict | None:
+    """`error.details` for a refused dashboard DPR upload: whether the
+    uploader may go ahead (CONFIRM) or must pay now first (PAY_NOW_REQUIRED,
+    with the amount owed). None for any other refusal."""
+    if getattr(exc, "override", None) is None:
+        return None
+    return {
+        "override": exc.override,
+        "amount_due": exc.amount_due,
+        "due_service": getattr(exc, "due_service", None),
+    }
+
+
+def _name_mismatch_message(state: str, name: str, amount: int | None) -> str:
+    who = name or "the customer"
+    if state == NAME_OVERRIDE_CONFIRM:
+        return (
+            f"This DPR does not mention {who}, the customer's registered name. "
+            "Do you still want to go ahead with the analysis of this DPR?"
+        )
+    price = f"₹{amount:,} " if amount else ""
+    return (
+        f"This DPR does not mention {who}, the customer's registered name. "
+        "Analysing another person's DPR is available only with Pay now. "
+        f"Pay {price}now and start the analysis of this DPR?"
+    )
+
+
 async def check_dpr_upload(
-    request: Request, file: StoredFile, person_id: str, person, settings: Settings
-) -> None:
+    request: Request,
+    file: StoredFile,
+    person_id: str,
+    person,
+    settings: Settings,
+    *,
+    allow_name_mismatch: bool = False,
+):
     """ownership.validate_dpr_upload for a dashboard upload."""
     from app.services.dpr_agentic.ownership import validate_dpr_upload
 
-    await validate_dpr_upload(
+    return await validate_dpr_upload(
         file.data,
         file.name,
         person_id=person_id,
@@ -165,6 +243,7 @@ async def check_dpr_upload(
         settings=settings,
         gemini=gemini_for_upload_check(request.app.state.gemini_http_client, settings),
         engine=request.app.state.dpr_engine,
+        allow_name_mismatch=allow_name_mismatch,
     )
 
 
@@ -177,7 +256,13 @@ async def upload_and_queue_analysis(
     service: EnrolmentService,
     settings: Settings,
     ctx: VendorCallContext,
+    *,
+    accept_name_mismatch: bool = False,
 ) -> dict:
+    """`accept_name_mismatch`: the uploader answered "yes, analyse it anyway"
+    to a DPR that does not name the customer. Honoured only when
+    name_override_state() says CONFIRM; otherwise the mismatch is refused
+    again (DprNotAcceptedError with `override` / `amount_due` set)."""
     if not settings.dpr_agentic_enabled:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     if not settings.dpr_agentic_gemini_api_key:
@@ -216,8 +301,40 @@ async def upload_and_queue_analysis(
     # a DPR analysed into a report (DPR Analysis, DPR Reanalysis): the BD
     # dashboard sends every service's upload here, Doc Verification's
     # quotation included.
+    name_override_by = None
     if svc.reports:
-        await check_dpr_upload(request, file, person_id, person, settings)
+        from app.services.dpr_agentic.ownership import registered_name
+        from app.services.enrolment import DprNotAcceptedError
+
+        # A DPR that does not name the customer may still be analysed, with
+        # their consent, once they have paid (user, 2026-12-10).
+        override, amount_due, due_service = name_override_state(
+            engine, person_id, view, settings
+        )
+        try:
+            match = await check_dpr_upload(
+                request,
+                file,
+                person_id,
+                person,
+                settings,
+                allow_name_mismatch=(
+                    accept_name_mismatch and override == NAME_OVERRIDE_CONFIRM
+                ),
+            )
+        except DprNotAcceptedError as exc:
+            if exc.reason == "NAME_MISMATCH":
+                name = registered_name(person.first_name, person.last_name)
+                refused = DprNotAcceptedError(
+                    exc.reason, _name_mismatch_message(override, name, amount_due)
+                )
+                refused.override = override
+                refused.amount_due = amount_due
+                refused.due_service = due_service
+                raise refused from None
+            raise
+        if match is not None and not match.found:
+            name_override_by = f"bd:{broker_id}" if broker_id else "customer"
 
     # A Wallet failure must never block analysis of the bytes we already
     # have in hand.
@@ -239,6 +356,7 @@ async def upload_and_queue_analysis(
         wallet_status=wallet_status,
         wallet_error=wallet_error,
         wallet_reference=wallet_reference,
+        name_override_by=name_override_by,
     )
 
     return {

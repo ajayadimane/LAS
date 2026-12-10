@@ -42,7 +42,10 @@ from app.schemas.enrolment import (
     PaymentResponse,
 )
 from app.services.bd import BdService, CustomerIncompleteError, CustomerNotFoundError
-from app.services.dpr_agentic.document_queue import upload_and_queue_analysis
+from app.services.dpr_agentic.document_queue import (
+    name_override_details,
+    upload_and_queue_analysis,
+)
 from app.services.dpr_agentic.report_http import (
     resolve_annexures,
     resolve_findings,
@@ -439,6 +442,14 @@ async def upload_document_with_analysis(
     code: str,
     request: Request,
     filename: str = Query(min_length=1, max_length=255),
+    accept_name_mismatch: bool = Query(
+        False,
+        description=(
+            "Yes to 'this DPR does not name the customer: analyse it anyway?'. "
+            "Honoured only once the service is paid (Pay now, or Pay later "
+            "settled); otherwise 409 DPR_NAME_MISMATCH again."
+        ),
+    ),
     bd_id: str = Depends(get_bd_id),
     service: EnrolmentService = Depends(get_enrolment_service),
     settings: Settings = Depends(get_app_settings),
@@ -451,7 +462,15 @@ async def upload_document_with_analysis(
     `GET /customers/{person_id}/services/{code}/report` for status."""
     try:
         return await upload_and_queue_analysis(
-            request, filename, person_id, code, bd_id, service, settings, ctx
+            request,
+            filename,
+            person_id,
+            code,
+            bd_id,
+            service,
+            settings,
+            ctx,
+            accept_name_mismatch=accept_name_mismatch,
         )
     except CustomerNotFoundError:
         raise _NOT_FOUND from None
@@ -459,7 +478,10 @@ async def upload_document_with_analysis(
         raise _unknown_service(code) from None
     except DprNotAcceptedError as exc:
         raise AppError(
-            status.HTTP_409_CONFLICT, f"DPR_{exc.reason}", str(exc)
+            status.HTTP_409_CONFLICT,
+            f"DPR_{exc.reason}",
+            str(exc),
+            name_override_details(exc),
         ) from None
     except DprCheckUnavailableError as exc:
         raise AppError(

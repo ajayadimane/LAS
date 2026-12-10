@@ -1,0 +1,153 @@
+/*
+ * Mobile layout (src/mobile). Everything is scoped under .m-app so it never
+ * touches the web dashboard, whose Tailwind theme uses the same token names
+ * (--primary, --muted, ...) as OKLCH triples. Hence the --m- prefix here.
+ */
+.m-app {
+  --m-primary: #065F46;
+  --m-primary-hover: #0c4d38;
+  --m-primary-light: #e8f6ee;
+  --m-primary-border: #c6e8d4;
+  --m-link: #0f6b4b;
+  --m-bg-dark-top: #0d3b2c;
+  --m-bg-dark-bottom: #03211a;
+  --m-surface: #f2f5f3;
+  --m-input-bg: #ffffff;
+  --m-input-border: #d5dbe1;
+  --m-text: #111827;
+  --m-text-soft: #374151;
+  --m-muted: #6b7280;
+  --m-placeholder: #9aa3af;
+  --m-danger: #dc2626;
+  --m-radius: 10px;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--m-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* :where() keeps these resets at zero specificity, as the original `*` rules
+   were, so every component class still wins. */
+:where(.m-app) *,
+:where(.m-app) *::before,
+:where(.m-app) *::after { box-sizing: border-box; margin: 0; padding: 0; border-color: currentColor; }
+
+/* Undo the parts of Tailwind's preflight (loaded for the web pages) that the
+   mobile design relies on being browser defaults. Same specificity as the
+   preflight rules, loaded after them, and lower than any component class. */
+:where(.m-app) img, :where(.m-app) svg, :where(.m-app) video, :where(.m-app) canvas { display: inline; vertical-align: baseline; }
+:where(.m-app) h1 { font-size: 2em; font-weight: bold; }
+:where(.m-app) h2 { font-size: 1.5em; font-weight: bold; }
+:where(.m-app) h3 { font-size: 1.17em; font-weight: bold; }
+:where(.m-app) h4 { font-size: 1em; font-weight: bold; }
+:where(.m-app) h5 { font-size: .83em; font-weight: bold; }
+:where(.m-app) h6 { font-size: .67em; font-weight: bold; }
+:where(.m-app) a { color: LinkText; text-decoration: underline; }
+:where(.m-app) input::placeholder, :where(.m-app) textarea::placeholder { color: var(--m-placeholder); }
+
+/* Full width on phones, a centred phone-width column on anything wider. */
+.m-app.app-frame {
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: var(--m-surface);
+  position: relative;
+  overflow-x: clip;
+}
+body:has(.m-app) { background: #4a4a4a; overflow-x: hidden; }
+
+:where(.m-app) :where(button, input, select, textarea) { font: inherit; color: inherit; }
+:where(.m-app) button { cursor: pointer; border: none; background: none; }
+
+/* Shared mobile primitives (src/mobile/ui). */
+.m-soon {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase;
+  color: #92400e; background: #fef3c7; border: 1px solid #fde68a;
+  border-radius: 999px; padding: 2px 7px; white-space: nowrap;
+}
+.m-toast-host {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: 200; display: flex; flex-direction: column; gap: 8px;
+  width: min(440px, calc(100vw - 24px)); pointer-events: none;
+}
+.m-toast {
+  pointer-events: auto; display: flex; gap: 10px; align-items: flex-start;
+  background: #111827; color: #fff; border-radius: 12px; padding: 11px 14px;
+  font-size: 13px; line-height: 1.4; box-shadow: 0 8px 24px rgba(0,0,0,.22);
+  animation: m-toast-in .18s ease-out;
+}
+.m-toast.success { background: #065F46; }
+.m-toast.error { background: #b91c1c; }
+.m-toast.warning { background: #92400e; }
+.m-toast b { display: block; font-weight: 600; }
+.m-toast button { margin-left: auto; color: inherit; opacity: .8; font-size: 16px; line-height: 1; }
+@keyframes m-toast-in { from { opacity: 0; transform: translateY(6px); } }
+
+.m-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 48px 20px; text-align: center; color: var(--m-muted); font-size: 13px; }
+.m-spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid #d1e7dd; border-top-color: var(--m-primary); animation: m-spin .8s linear infinite; }
+@keyframes m-spin { to { transform: rotate(360deg); } }
+.m-retry { color: var(--m-primary); font-weight: 600; font-size: 13px; text-decoration: underline; }
+
+.m-notice { border-radius: 12px; padding: 10px 12px; font-size: 12.5px; line-height: 1.45; border: 1px solid; }
+.m-notice.info { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; }
+.m-notice.warning { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+.m-notice.danger { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.m-notice.success { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+.m-notice b { font-weight: 600; }
+
+.m-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 600; font-size: 14px;
+}
+.m-app .m-btn.primary { background: var(--m-primary); color: #fff; }
+.m-app .m-btn.primary:disabled { background: #9ca3af; cursor: not-allowed; }
+.m-app .m-btn.outline { background: #fff; color: var(--m-primary); border: 1.5px solid var(--m-primary-border); }
+.m-app .m-btn.danger { background: #fff; color: #b91c1c; border: 1.5px solid #fecaca; }
+.m-app .m-btn.block { width: 100%; }
+
+.m-field { display: flex; flex-direction: column; gap: 6px; }
+.m-field > span { font-size: 12.5px; font-weight: 600; color: var(--m-text-soft); }
+.m-app .m-input {
+  height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--m-input-border);
+  background: #fff; font-size: 14px; outline: none; width: 100%;
+}
+.m-app .m-input:focus { border-color: var(--m-primary); box-shadow: 0 0 0 3px rgba(6,95,70,.12); }
+.m-field small { font-size: 11.5px; color: var(--m-muted); }
+.m-field small.err { color: var(--m-danger); }
+
+.m-check { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; line-height: 1.45; color: var(--m-text-soft); }
+.m-check input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--m-primary); flex-shrink: 0; }
+
+/* Full-screen document / PDF viewer. */
+.m-viewer { position: fixed; inset: 0; z-index: 150; background: #111; display: flex; flex-direction: column; }
+.m-viewer header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; color: #fff; font-size: 14px; font-weight: 600; }
+.m-viewer header span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-app .m-viewer header button { color: #fff; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,.12); }
+.m-viewer iframe, .m-viewer .m-viewer-body { flex: 1; border: 0; background: #fff; }
+.m-viewer .m-viewer-body { display: flex; align-items: center; justify-content: center; overflow: auto; }
+.m-viewer img { max-width: 100%; max-height: 100%; }
+
+.m-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+.m-pill.success { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.m-pill.warning { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.m-pill.info { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.m-pill.neutral { background: #f3f4f6; color: #4b5563; border-color: #e5e7eb; }
+.m-pill.danger { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.m-pill.violet { background: #f5f3ff; color: #6d28d9; border-color: #ddd6fe; }
+
+.m-pre { font-size: 11px; background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; overflow: auto; max-height: 360px; white-space: pre-wrap; word-break: break-word; }
+
+/* Inline text link (an <a> or a <button>). */
+.m-app .m-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--m-link, #1d6b52); text-decoration: none; cursor: pointer; }
+.m-app .m-link:hover { text-decoration: underline; }
+
+/* Service icon tile (ui/ServiceIcon). */
+.m-app .m-svc-icon { display: inline-grid; place-items: center; flex-shrink: 0; border-radius: 30%; background: var(--svc-bg); color: var(--svc-ink); box-shadow: inset 0 0 0 1px var(--svc-line); }
+.m-app .m-svc-icon.solid { background: var(--svc-ink); color: #fff; box-shadow: 0 4px 10px color-mix(in srgb, var(--svc-ink) 30%, transparent); }
+.m-app .m-svc-icon.tone-green { --svc-bg: #e3f4ec; --svc-ink: #1d6b52; --svc-line: #c3e3d3; }
+.m-app .m-svc-icon.tone-blue { --svc-bg: #e6efff; --svc-ink: #2556c4; --svc-line: #c9dafc; }
+.m-app .m-svc-icon.tone-violet { --svc-bg: #efeafe; --svc-ink: #6d3fd6; --svc-line: #dcd0fb; }
+.m-app .m-svc-icon.tone-teal { --svc-bg: #e0f5f4; --svc-ink: #0f766e; --svc-line: #bfe7e3; }
+.m-app .m-svc-icon.tone-amber { --svc-bg: #fdf1dc; --svc-ink: #b45309; --svc-line: #f8dcab; }
+.m-app .m-svc-icon.tone-rose { --svc-bg: #fde8ec; --svc-ink: #be123c; --svc-line: #f9cbd5; }

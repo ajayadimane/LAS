@@ -1,0 +1,34 @@
+.cbn {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid #dfe4e2;
+  box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.04);
+}
+.cbn-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+  font-size: 14px;
+  color: #475569;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.cbn-icon { width: 20px; height: 20px; display: grid; place-items: center; color: #475569; }
+.cbn-icon img { width: 18px; height: 18px; object-fit: contain; }
+.cbn-item.active { color: #0b6b4c; font-weight: 500; }
+.cbn-item.active .cbn-icon { color: #0b6b4c; }
+/* Tint the slate PNG icons green when their tab is active */
+.cbn-item.active .cbn-icon img {
+  filter: brightness(0) saturate(100%) invert(27%) sepia(61%) saturate(749%) hue-rotate(124deg) brightness(92%) contrast(95%);
+}

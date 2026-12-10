@@ -4,12 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { inrShort } from "@/lib/format";
 
-/** The reason the report endpoints give while a Pay later customer has not paid yet. */
-export const CUSTOMER_PAYMENT_DUE = "CUSTOMER_PAYMENT_DUE";
-
-/** The report is finished and locked only because the customer still owes the Pay later amount. */
-export const isCustomerPaymentDue = (reasons: string[] | undefined) =>
-  !!reasons?.includes(CUSTOMER_PAYMENT_DUE) && !reasons.includes("REPORT_NOT_COMPLETED");
+export { CUSTOMER_PAYMENT_DUE, isCustomerPaymentDue } from "@/lib/reportState";
 
 export { lockedOnlyForPayment };
 

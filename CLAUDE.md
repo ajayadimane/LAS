@@ -204,6 +204,12 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   a DPR and names the customer's registered name -- 409 `DPR_NAME_MISMATCH` /
   `DPR_NOT_A_DPR` / `DPR_UNREADABLE`, nothing stored or queued; dashboard and
   email intake alike (`app/services/dpr_agentic/ownership.py`, user 2026-12-01);
+  on the dashboards a `DPR_NAME_MISMATCH` is a question, not a dead end (user 2026-12-10):
+  `error.details.override` = `CONFIRM` (Pay now, or Pay later settled: "analyse anyway?",
+  yes = re-send with `accept_name_mismatch=true`) or `PAY_NOW_REQUIRED` (Pay later still owed:
+  settle the dues by QR, BA confirms via `dues/confirm` on `due_service`, then re-send);
+  the server enforces it, the run records who (`name_override_by`, migration 019), and the
+  report (summary + PDF cover) says so; email intake still refuses; `src/lib/dprMismatch.ts`;
   once queued, the dashboard counts down `DPR_REPORT_ETA_MINUTES` (30) from the
   report 403's `started_at`, and the intake mail says "ready in about 30 minutes"
   (user 2026-12-02);
@@ -465,5 +471,14 @@ is the lock.
   The UI's `VITE_BASE_PATH` sets Vite `base` and the router `basename`;
   `VITE_API_BASE_PATH` must equal the backend's `CONTEXT_PATH`. Both are
   build-time, so changing one needs a rebuild.
+- **Mobile layout** (user, 2026-12-08; the colleague's phone design, `LAS_mobile_ui`): a second
+  component tree in `src/mobile/` (own per-component CSS, no Tailwind, no `src/components/ui`),
+  sharing `src/api`, `src/auth`, `src/lib` and the URLs. `App.tsx` wraps each route in
+  `<Responsive web mobile>`; phones (`max-width: 767px`) get the lazy mobile page, overridable
+  with `?layout=mobile|web|auto` (saved in localStorage `las.layout`). Mobile CSS is scoped under
+  `.m-app` with `--m-*` tokens, and Tailwind's content globs leave `src/mobile` out. Logic both
+  layouts need lives in `src/lib` (`otpFlow`, `reportState`, `serviceProgress`, `payments`,
+  `customerFilters`, `feedback`, `serviceDetails`): a feature change goes there, then into both
+  trees. No backend = a "Coming soon" badge (`ui/States.tsx` `Soon`).
 - Commands (run in `frontend/`): `npm install`, `npm run dev` (port 5173),
   `npm run build` (type-checks first), `npm run typecheck`.
