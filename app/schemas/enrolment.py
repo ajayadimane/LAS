@@ -130,8 +130,9 @@ class Catalog(BaseModel):
     pricing: Pricing
     uploads: UploadLimits
     report_eta_minutes: int = Field(
-        description="A DPR analysis usually takes this long (DPR_REPORT_ETA_MINUTES): "
-        "the dashboard counts down from the report's `started_at`."
+        description="A DPR analysis usually takes this long (DPR_REPORT_ETA_MINUTES, "
+        "plus ADVISORY_ETA_HOURS when advisors review every report): the "
+        "dashboard counts down from the report's `started_at`."
     )
     services: list[CatalogService]
 

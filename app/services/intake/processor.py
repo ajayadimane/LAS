@@ -31,6 +31,9 @@ from app.core.logging import get_logger
 from app.schemas.enrolment import PaymentRequest
 from app.schemas.intake import IntakeEvent
 from app.services.admin_session import AdminSession
+from app.services.advisory import store as advisory_store
+from app.services.advisory.mail import customer_reports_ready, summary_lines
+from app.services.advisory.opinion import view as advisory_view
 from app.services.bd import BdService, CustomerNotFoundError
 from app.services.documents import (
     StoredFile,
@@ -52,6 +55,7 @@ from app.services.enrolment import (
     PaymentRequestError,
     UnknownServiceError,
 )
+from app.services.eta import eta_text
 from app.services.intake import cases as case_store
 from app.services.intake import mail as templates
 from app.services.intake import reports as report_sync
@@ -138,10 +142,13 @@ class IntakeProcessor:
         """Write each newly finished report back to the wallet once: status
         "Report ready", the PDF in its report field, then email the BD."""
         engine = self._dpr_engine
+        s = self._settings
         await asyncio.to_thread(
             report_sync.discover,
             engine,
-            self._settings.intake_report_sync_lookback_hours,
+            s.intake_report_sync_lookback_hours,
+            advisory_services=s.advisory_services if s.advisory_enabled else None,
+            advisory_from=s.advisory_required_from if s.advisory_enabled else None,
         )
         outcomes: list[str] = []
         for item in await asyncio.to_thread(report_sync.claim_due, engine):
@@ -265,6 +272,9 @@ class IntakeProcessor:
             item.version,
             outcome,
         )
+        # Advisory review (user, 2026-12-09): the opinion comes with the
+        # report, to the BD and to the customer, both PDFs attached.
+        view, attachments = await self._advisory_parts(item, svc, pdf, person_id)
         emailed = await self._email_bd(
             person_id,
             person.broker_id,
@@ -276,9 +286,49 @@ class IntakeProcessor:
                 version=item.version,
                 report=report,
                 outcome=outcome,
+                advisory=summary_lines(view) if view is not None else None,
+                attachments=attachments,
             ),
         )
+        if self._advisory_applies(code) and person.email_address:
+            await self._send_plain(
+                person.email_address,
+                customer_reports_ready(
+                    who=who, service_name=svc.name, view=view, attachments=attachments
+                ),
+            )
         return outcome, emailed
+
+    def _advisory_applies(self, code: str) -> bool:
+        s = self._settings
+        return s.advisory_enabled and code in s.advisory_services
+
+    async def _advisory_parts(self, item, svc, pdf: bytes | None, person_id: str):
+        """(opinion view or None, attachments) for the report-ready mails.
+        Nothing when advisory review does not apply to this service."""
+        if not self._advisory_applies(svc.code):
+            return None, ()
+        record = await asyncio.to_thread(
+            advisory_store.released_opinion,
+            self._dpr_engine,
+            item.source_reference,
+            item.version,
+        )
+        attachments: list[tuple[str, str, bytes]] = []
+        if pdf:
+            attachments.append(
+                (f"{svc.code}-report-{person_id}-v{item.version}.pdf",
+                 "application/pdf", pdf)
+            )
+        view = None
+        if record is not None:
+            view = advisory_view(self._settings, record)
+            if record.pdf:
+                attachments.append(
+                    (f"{svc.code}-expert-review-{person_id}-v{item.version}.pdf",
+                     "application/pdf", record.pdf)
+                )
+        return view, tuple(attachments)
 
     async def _payment_due(self, person_id: str, svc, values) -> bool:
         """Pay later and the customer has not paid yet (app/services/dues.py)."""
@@ -1219,8 +1269,8 @@ class IntakeProcessor:
             person_id,
         )
         return {
-            "QUEUED": " - DPR analysis started; the report will be ready in about "
-            f"{s.dpr_report_eta_minutes} minutes on the dashboard",
+            "QUEUED": " - DPR analysis started; the report will be ready in "
+            f"{eta_text(s.report_eta_minutes)} on the dashboard",
             "RATE_LIMITED": " - DPR analysis not started: today's limit for this "
             "customer is reached; start it from the dashboard tomorrow",
             "ALREADY_ANALYSED": " - this DPR was already analysed; its report is "

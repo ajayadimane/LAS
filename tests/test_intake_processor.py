@@ -1147,7 +1147,8 @@ async def dpr_processor(intake_settings, db, mailer):
             text(
                 "TRUNCATE dpr_upload_staging, dpr_report_artifacts, "
                 "dpr_analysis_branch_status, dpr_report_wallet_sync, "
-                "dpr_analysis_runs, pay_later_dues"
+                "dpr_analysis_runs, pay_later_dues, advisory_opinions, "
+                "advisory_assignments, advisory_reviews, advisors"
             )
         )
     async with httpx.AsyncClient(base_url=VENDOR_BASE) as http:

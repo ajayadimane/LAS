@@ -8,6 +8,7 @@ which is the only thing that decides whether a report may be released.
 from __future__ import annotations
 
 from app.clients.vendor_client import VendorCallContext
+from app.services.advisory.store import held_for_review
 from app.services.dues import is_owed
 from app.services.enrolment import EnrolmentService
 from app.services.service_fields import same
@@ -75,6 +76,10 @@ async def _gate(
     # (app/services/dues.py; user, 2026-11-16).
     customer_payment_due = is_owed(engine, person_id, view, settings)
 
+    # Every report of a reviewed service waits for its advisory opinion; the
+    # customer and the BD get both together (user, 2026-12-09).
+    advisory_review_pending = held_for_review(engine, settings, ref, version)
+
     report_artifact_verified = False
     report = None
     if run["status"] == "COMPLETED" and run["artifact_ref"]:
@@ -105,6 +110,7 @@ async def _gate(
         authenticated_owner=True,  # the route already checked ownership of person_id
         payment_verified=payment_verified,
         customer_payment_due=customer_payment_due,
+        advisory_review_pending=advisory_review_pending,
         # Pay later always requires both consents before enrolment.py ever
         # marks a service Paid (see app/services/enrolment.py); pay now takes
         # no consent flag. So "Paid" already implies consent was satisfied.

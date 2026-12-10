@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Expert banker review {{ v.reference }}</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #6b7280; } }
+  body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 10pt; color: #1f2937; line-height: 1.45; }
+  h1 { font-size: 17pt; margin: 0 0 2mm; color: #1e3a8a; }
+  h2 { font-size: 11.5pt; margin: 6mm 0 2mm; color: #1e3a8a; border-bottom: 1px solid #c7d2fe; padding-bottom: 1mm; }
+  .muted { color: #6b7280; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 1.5mm 2mm; vertical-align: top; text-align: left; }
+  .kv td:first-child { width: 42%; color: #6b7280; }
+  .grid th { background: #eef2ff; font-weight: bold; }
+  .grid td, .grid th { border: 1px solid #e5e7eb; }
+  .badge { display: inline-block; padding: 0.6mm 2.5mm; border-radius: 3mm; background: #e0e7ff; color: #1e3a8a; font-weight: bold; }
+  .note { background: #f8fafc; border-left: 3px solid #1d4ed8; padding: 2.5mm 3mm; white-space: pre-wrap; }
+  .pre { white-space: pre-wrap; }
+  .disclaimer { margin-top: 8mm; font-size: 8pt; color: #6b7280; }
+</style>
+</head>
+<body>
+<h1>Expert banker review</h1>
+<p class="muted">{{ service_name }} &middot; {{ customer }} &middot; reference {{ v.reference }} &middot; report version {{ v.version }} &middot; {{ reviewed_at }}</p>
+
+<table class="kv">
+<tr><td>Reviewed by</td><td>{{ v.reviewer.label }}</td></tr>
+<tr><td>LAS analysis is</td><td><span class="badge">{{ v.accuracy_label }}</span></td></tr>
+<tr><td>Chance of sanction as submitted</td><td>{{ likelihood[v.likelihood_as_is] }}</td></tr>
+<tr><td>Chance of sanction after the fixes</td><td>{{ likelihood[v.likelihood_after_fixes] }}</td></tr>
+{% if sanctionable %}<tr><td>Amount likely to be sanctioned</td><td>{{ sanctionable }}</td></tr>{% endif %}
+<tr><td>Reviewer's confidence</td><td>{{ confidence[v.confidence] }}</td></tr>
+</table>
+
+<h2>The banker's advice</h2>
+<div class="note">{{ v.customer_note }}</div>
+
+{% if v.improvements %}
+<h2>What to improve</h2>
+<table class="grid">
+<tr><th style="width:18%">Priority</th><th style="width:18%">Area</th><th>What to do</th></tr>
+{% for i in v.improvements %}
+<tr><td>{{ priorities[i.priority] }}</td><td>{{ areas[i.area] }}</td><td class="pre">{{ i.text }}</td></tr>
+{% endfor %}
+</table>
+{% endif %}
+
+<h2>Banks and schemes</h2>
+<table class="kv">
+<tr><td>Suitable banks</td><td>{{ v.suitable_banks | join(", ") if v.suitable_banks else "-" }}</td></tr>
+{% if v.best_bank %}<tr><td>Best fit</td><td>{{ v.best_bank }}{% if v.best_bank_reason %}: <span class="pre">{{ v.best_bank_reason }}</span>{% endif %}</td></tr>{% endif %}
+<tr><td>Suitable schemes</td><td>{{ v.suitable_schemes | join(", ") if v.suitable_schemes else "-" }}</td></tr>
+{% if v.banks_to_avoid %}<tr><td>Banks to avoid, and why</td><td class="pre">{{ v.banks_to_avoid }}</td></tr>{% endif %}
+</table>
+
+{% if v.key_risks %}
+<h2>Key risks</h2>
+<p class="pre">{{ v.key_risks }}</p>
+{% endif %}
+
+<h2>On the LAS analysis</h2>
+{% if v.missed_issues %}<p><b>Issues the analysis missed:</b></p><p class="pre">{{ v.missed_issues }}</p>{% endif %}
+{% if v.finding_reviews %}
+<table class="grid">
+<tr><th style="width:8%">#</th><th>LAS finding</th><th style="width:14%">Banker</th><th style="width:34%">Comment</th></tr>
+{% for f in v.finding_reviews %}
+<tr><td>{{ f.finding_id }}</td><td>{{ f.title }}</td><td>{{ verdicts[f.verdict] }}</td><td class="pre">{{ f.comment }}</td></tr>
+{% endfor %}
+</table>
+{% endif %}
+
+<p class="disclaimer">This is the independent opinion of an experienced banker on the DPR and the LAS analysis report. It is advice only: it is not a sanction, a commitment or an assessment by any bank. The final decision rests with the lending bank.</p>
+</body>
+</html>

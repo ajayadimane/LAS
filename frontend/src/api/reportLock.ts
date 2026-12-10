@@ -23,13 +23,26 @@ export const lockedOnlyForPayment = (error: unknown): boolean => {
 };
 
 /**
+ * The analysis is done and an expert banker is reviewing it (advisory review):
+ * the report and the banker's opinion are released together, usually within
+ * the catalog's report_eta_minutes. Takes hours, so poll slowly.
+ */
+export const underAdvisoryReview = (error: unknown): boolean => {
+  const reasons = reasonsOf(error);
+  return reasons.includes("ADVISORY_REVIEW_PENDING") && !reasons.includes("REPORT_NOT_COMPLETED");
+};
+
+/**
  * `refetchInterval` for the report endpoints: poll every 10 s while the
- * analysis is still running (a 403), but never once the report is ready and
- * locked only for payment (see lockedOnlyForPayment), nor once it has failed.
+ * analysis is still running (a 403), every 60 s while an expert banker
+ * reviews it, but never once the report is ready and locked only for payment
+ * (see lockedOnlyForPayment), nor once it has failed.
  */
 export const pollWhileAnalysing = (query: { state: { data: unknown; error: unknown } }): number | false =>
   query.state.data || !(query.state.error instanceof ApiError) || query.state.error.status !== 403
     ? false
     : lockedOnlyForPayment(query.state.error) || analysisFailed(query.state.error)
       ? false
-      : 10_000;
+      : underAdvisoryReview(query.state.error)
+        ? 60_000
+        : 10_000;

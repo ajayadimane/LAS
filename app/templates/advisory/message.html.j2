@@ -1,0 +1,7 @@
+{% extends "_base.html.j2" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+{% for l in lines %}<p>{{ l }}</p>{% endfor %}
+{% if link %}<p><a class="btn" href="{{ link }}">{{ link_label }}</a></p>{% endif %}
+{% endblock %}

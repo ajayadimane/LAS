@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 
-from app.api import leads_web
+from app.api import advisory_web, leads_web
 from app.api.v1 import dpr_analysis, dpr_corrections, health, intake
 from app.api.v1.router import api_router
 from app.clients.otp_client import OtpClient, build_otp_http_client
@@ -18,6 +18,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.services.admin_session import AdminSession
+from app.services.advisory.desk import AdvisoryDesk, advisory_mailer
 from app.services.dpr_agentic.migrate import core_engine
 from app.services.dpr_agentic.report_store import check_pdf_renderer_ready
 from app.services.dpr_agentic.worker_process import (
@@ -80,6 +81,7 @@ async def lifespan(app: FastAPI):
     if settings.dpr_agentic_enabled:
         check_pdf_renderer_ready()
     app.state.intake_engine = build_intake_engine(settings, app.state.dpr_engine)
+    app.state.advisory_desk = build_advisory_desk(app, settings)
     app.state.intake_worker = start_intake_worker(app, settings)
     # The OTP service is a separate host with its own key: its own client.
     otp_http = build_otp_http_client(settings)
@@ -175,9 +177,31 @@ def start_intake_worker(app: FastAPI, settings: Settings):
         dpr_engine=app.state.dpr_engine,
         gemini_http=app.state.gemini_http_client,
     )
-    worker = IntakeWorker(processor, settings.intake_poll_seconds)
+    worker = IntakeWorker(
+        processor, settings.intake_poll_seconds, advisory=app.state.advisory_desk
+    )
     worker.start()
     return worker
+
+
+def build_advisory_desk(app: FastAPI, settings: Settings):
+    """The advisory review desk (lasa@), or None when advisory review is off
+    or there is no report database / encryption key. Its loop runs inside
+    the intake worker; the advisor web pages use it to fetch the DPR."""
+    engine = app.state.dpr_engine
+    if not settings.advisory_enabled or engine is None:
+        return None
+    if settings.intake_encryption_key is None:
+        logger.warning("advisory_disabled reason=no_intake_encryption_key")
+        return None
+    if not (settings.intake_enabled and settings.intake_worker_enabled):
+        logger.warning(
+            "advisory_worker_not_running reason=intake_worker_off -- reports "
+            "will wait for review until the intake worker runs"
+        )
+    return AdvisoryDesk(
+        engine, settings, app.state.vendor_client, advisory_mailer(settings)
+    )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -207,6 +231,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dpr_corrections.router, prefix=prefix)
     # Public lead form opened from the "not a registered BD" reply.
     app.include_router(leads_web.router, prefix=prefix)
+    # The advisors' pages opened from lasa@ mails (advisory review).
+    app.include_router(advisory_web.router, prefix=prefix)
     return app
 
 

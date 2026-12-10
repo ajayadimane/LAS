@@ -3,6 +3,7 @@ import { pollWhileAnalysing } from "./reportLock";
 import { api, ApiError, downloadFile } from "./client";
 import type { PostalAddress } from "./bd";
 import type {
+  AdvisoryOpinion,
   AnalysisReport,
   CustomerServices,
   DocumentUploadResponse,
@@ -99,6 +100,18 @@ export const useUploadMyDocument = () => {
 /** Where my own service's DPR analysis report is served as a PDF (for DocumentPreview). */
 export const myReportPdfPath = (code: string) =>
   `customer/services/${encodeURIComponent(code)}/report?format=pdf`;
+
+export const myAdvisoryPdfPath = (code: string) =>
+  `customer/services/${encodeURIComponent(code)}/advisory?format=pdf`;
+
+/** The expert banker's opinion on my report, released with it (404 = none). */
+export const useMyServiceAdvisory = (code: string, enabled: boolean) =>
+  useQuery<AdvisoryOpinion, ApiError>({
+    queryKey: ["customer", "services", code, "advisory"],
+    queryFn: () => api.get<AdvisoryOpinion>(`customer/services/${encodeURIComponent(code)}/advisory`),
+    enabled,
+    retry: false,
+  });
 
 export const myReportAnnexuresPath = (code: string) =>
   `customer/services/${encodeURIComponent(code)}/report/annexures`;

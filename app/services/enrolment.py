@@ -205,7 +205,7 @@ class EnrolmentService:
                 max_bytes=st.document_max_bytes,
                 allowed_types=list(st.document_allowed_types),
             ),
-            report_eta_minutes=st.dpr_report_eta_minutes,
+            report_eta_minutes=st.report_eta_minutes,
             services=[
                 CatalogService(
                     **s.model_dump(include=set(CatalogService.model_fields)),

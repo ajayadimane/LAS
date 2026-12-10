@@ -13,6 +13,8 @@ openpyxl<4,>=3.1
 liteparse<2,>=1.2
 cryptography<47,>=42
 reportlab<5,>=4.2
+jinja2<4,>=3.1
+weasyprint<71,>=70
 
 [dev]
 pytest>=8.0

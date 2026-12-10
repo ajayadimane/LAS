@@ -11,6 +11,7 @@ Synchronous SQLAlchemy, run through asyncio.to_thread by the processor.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import text
 
@@ -34,22 +35,49 @@ class ReportToSync:
         return (person_id, code) if person_id and code else None
 
 
-def discover(engine, lookback_hours: float) -> int:
+def discover(
+    engine,
+    lookback_hours: float,
+    *,
+    advisory_services: list[str] | None = None,
+    advisory_from: datetime | None = None,
+) -> int:
     """Queue every report version rendered recently and not yet synced. The
-    PDF may have failed to render: the status is still written then."""
+    PDF may have failed to render: the status is still written then.
+
+    With advisory review on (`advisory_from` set), a report of a reviewed
+    service stored since then is queued only once its review is RELEASED
+    or WAIVED, so "Report ready" reaches the wallet with the opinion; the
+    lookback then counts from the release (app/services/advisory/)."""
+    advisory_on = advisory_from is not None
     with engine.begin() as conn:
         return conn.execute(
             text("""
                 INSERT INTO dpr_report_wallet_sync (run_id, source_reference, version)
                 SELECT a.run_id, a.source_reference, a.version
                 FROM dpr_report_artifacts a
+                LEFT JOIN advisory_reviews r
+                  ON r.source_reference = a.source_reference AND r.version = a.version
                 WHERE a.render_status = 'RENDERED'
                   AND a.pdf_render_status IN ('RENDERED', 'FAILED')
                   AND a.source_reference LIKE :prefix
-                  AND a.created_at > now() - make_interval(secs => :lookback)
+                  AND (a.created_at > now() - make_interval(secs => :lookback)
+                       OR r.released_at > now() - make_interval(secs => :lookback))
+                  AND (NOT CAST(:advisory_on AS boolean)
+                       OR r.state IN ('RELEASED', 'WAIVED')
+                       OR NOT (
+                           regexp_replace(a.source_reference, '^.*:', '')
+                               = ANY(CAST(:services AS text[]))
+                           AND a.created_at >= CAST(:since AS timestamptz)))
                 ON CONFLICT (run_id) DO NOTHING
             """),
-            {"prefix": SOURCE_PREFIX + "%", "lookback": lookback_hours * 3600},
+            {
+                "prefix": SOURCE_PREFIX + "%",
+                "lookback": lookback_hours * 3600,
+                "advisory_on": advisory_on,
+                "services": list(advisory_services or []),
+                "since": advisory_from,
+            },
         ).rowcount
 
 

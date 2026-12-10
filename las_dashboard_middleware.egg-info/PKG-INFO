@@ -18,6 +18,8 @@ Requires-Dist: openpyxl<4,>=3.1
 Requires-Dist: liteparse<2,>=1.2
 Requires-Dist: cryptography<47,>=42
 Requires-Dist: reportlab<5,>=4.2
+Requires-Dist: jinja2<4,>=3.1
+Requires-Dist: weasyprint<71,>=70
 Provides-Extra: dev
 Requires-Dist: pytest>=8.0; extra == "dev"
 Requires-Dist: pytest-asyncio>=0.23; extra == "dev"

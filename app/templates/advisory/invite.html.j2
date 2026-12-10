@@ -1,0 +1,23 @@
+{% extends "_base.html.j2" %}
+{% block title %}Review request {{ ref }}{% endblock %}
+{% block content %}
+<h1>Review request {{ ref }}</h1>
+<p>Dear {{ advisor_name }}, a DPR and its LAS analysis report need an expert review. The customer's documents are shared once you accept.</p>
+<table class="kv">
+{% for k, v in rows %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+</table>
+
+<form method="post" action="{{ accept_action }}">
+<button class="btn" type="submit">Accept this review</button>
+</form>
+
+<h2>Can't take it?</h2>
+<form method="post" action="{{ decline_action }}">
+<label for="reason">Reason (optional)</label>
+<input type="text" id="reason" name="reason" maxlength="300" placeholder="e.g. travelling, conflict of interest">
+<label for="until">I am not available until (optional)</label>
+<input type="date" id="until" name="until" min="{{ today }}">
+<p class="muted">We will not send you new requests before this date.</p>
+<button class="btn grey" type="submit">Decline</button>
+</form>
+{% endblock %}

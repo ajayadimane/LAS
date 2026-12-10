@@ -68,7 +68,7 @@ export function ReportSummarySection({
   }
 
   if (view.kind === "running") {
-    return <AnalysisCountdown startedAt={view.startedAt} className="mt-3" />;
+    return <AnalysisCountdown startedAt={view.startedAt} stage={view.stage} className="mt-3" />;
   }
 
   if (view.kind === "locked") {
