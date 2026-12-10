@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>{% block title %}LAS Advisory{% endblock %}</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f3f4f8;color:#1f2937;margin:0;padding:16px;line-height:1.45}
+.card{max-width:{% block width %}560px{% endblock %};margin:0 auto;background:#fff;border-radius:8px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+h1{font-size:21px;margin-top:0;color:#1e3a8a}
+h2{font-size:16px;margin:26px 0 8px;color:#1e3a8a;border-bottom:1px solid #e0e7ff;padding-bottom:4px}
+label{display:block;margin-top:12px;font-weight:bold;font-size:14px}
+label.inline{display:inline-flex;gap:6px;align-items:center;font-weight:normal;margin:4px 14px 4px 0}
+select,input[type=text],input[type=number],input[type=date],textarea{width:100%;padding:8px;margin-top:4px;font-size:14px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:4px;font-family:inherit}
+textarea{min-height:80px}
+.err{color:#b00020;font-size:13px;margin-top:4px}
+.errbox{background:#fdecee;color:#b00020;padding:10px;border-radius:4px;margin:12px 0}
+.btn{margin-top:20px;padding:10px 18px;font-size:15px;border:none;border-radius:4px;background:#1d4ed8;color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.grey{background:#e5e7eb;color:#1f2937}
+.btn.red{background:#b91c1c}
+.muted{color:#6b7280;font-size:13px}
+.box{background:#f8fafc;border:1px solid #e2e8f0;padding:10px 12px;border-radius:6px;margin:10px 0}
+table.kv td{padding:3px 12px 3px 0;vertical-align:top}
+table.kv td:first-child{color:#6b7280}
+.finding{border-top:1px solid #eef2f7;padding:10px 0}
+.sev{display:inline-block;font-size:11px;font-weight:bold;text-transform:uppercase;padding:1px 6px;border-radius:8px;background:#e0e7ff;color:#1e3a8a;margin-right:6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.imp{display:grid;grid-template-columns:130px 110px 1fr;gap:6px;margin-top:6px}
+@media (max-width:640px){.grid{grid-template-columns:1fr}.imp{grid-template-columns:1fr}}
+</style>
+</head>
+<body><div class="card">{% block content %}{% endblock %}</div></body>
+</html>

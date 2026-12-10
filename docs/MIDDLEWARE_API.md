@@ -435,8 +435,26 @@ curl -X PUT "http://localhost:8000/api/v1/bd/customers/9000000903/services/DPR_A
 - **While it is analysed:** the report endpoints answer `403` with
   `detail.status` `QUEUED`/`RUNNING` and `detail.started_at` (ISO time the
   analysis started). The catalogue (`GET /api/v1/services`) sends
-  `report_eta_minutes` (`DPR_REPORT_ETA_MINUTES`, 30): the dashboard counts
+  `report_eta_minutes` (`DPR_REPORT_ETA_MINUTES`, 30, plus
+  `ADVISORY_ETA_HOURS` x 60 when advisory review is on): the dashboard counts
   down from `started_at`.
+- **While an expert banker reviews it (advisory review, `ADVISORY_ENABLED`):**
+  the analysis is `COMPLETED` but the report endpoints still answer `403`,
+  with `ADVISORY_REVIEW_PENDING` in `detail.reasons` and `detail.started_at`.
+  The report and the banker's opinion are released together, to the customer
+  and the BD alike.
+- **The banker's opinion:** `GET /api/v1/bd/customers/{person_id}/services/{code}/advisory`
+  (customer: `GET /api/v1/customer/services/{code}/advisory`), `?format=pdf`
+  for its PDF, `?version=` like the report. Same gate as the report; `404`
+  when the report has none (reviewed before advisory review existed, or
+  released by ops without one). Body (`AdvisoryOpinionView`): `reference`,
+  `version`, `reviewed_at`, `reviewer.label`, `accuracy` /
+  `accuracy_label`, `likelihood_as_is`, `likelihood_after_fixes`
+  (`HIGH|MEDIUM|LOW|UNLIKELY`), `sanctionable_amount_inr`, `improvements[]`
+  (`area`, `priority` `MUST|SHOULD`, `text`), `suitable_banks[]`,
+  `best_bank`, `best_bank_reason`, `suitable_schemes[]`, `banks_to_avoid`,
+  `key_risks`, `missed_issues`, `finding_reviews[]`, `customer_note`,
+  `confidence`, `has_pdf`. The advisor's note to the LAS team is never sent.
 
 ### 19. Download a service document
 `GET /api/v1/bd/customers/{person_id}/services/{code}/document`. No body.

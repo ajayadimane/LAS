@@ -1,0 +1,4 @@
+code,name,email,phone,tier,former_bank,years_experience,sectors,schemes,banks,states,min_loan_inr,max_loan_inr,fee_inr,max_open_reviews,is_active,unavailable_from,unavailable_until,notes
+ADV-001,Example Advisor One,advisor.one@example.com,+91 90000 00001,PRIMARY,SBI,32,DAIRY;AGRICULTURE;ANIMAL_HUSBANDRY,PMEGP;AHIDF;NABARD,SBI;RRB;CANARA,KARNATAKA;ANDHRA_PRADESH,200000,50000000,1500,3,yes,,,Retired AGM; agri and dairy
+ADV-002,Example Advisor Two,advisor.two@example.com,+91 90000 00002,PRIMARY,Canara Bank,28,MANUFACTURING;FOOD_PROCESSING;TEXTILES,PMEGP;CGTMSE;MUDRA;PMFME,CANARA;UNION;BOB,ALL_INDIA,500000,100000000,2000,2,yes,,,MSME credit
+ADV-101,Example Reserve Advisor,reserve.one@example.com,+91 90000 00101,RESERVE,Union Bank,30,GENERAL,PMEGP;MUDRA,UNION;SBI,ALL_INDIA,,,1200,2,yes,,,Covers any sector

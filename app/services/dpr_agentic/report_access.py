@@ -44,6 +44,9 @@ class ReportGateInput:
     report_artifact_verified: bool
     # Pay later, and the customer has not paid yet (app/services/dues.py).
     customer_payment_due: bool = False
+    # Waiting for the external advisor's opinion: the report and the opinion
+    # are released together (app/services/advisory/; user, 2026-12-09).
+    advisory_review_pending: bool = False
 
 
 @dataclass(frozen=True)
@@ -75,6 +78,8 @@ def evaluate_report_access(state: ReportGateInput) -> ReportGateDecision:
         reasons.append("PAYMENT_NOT_VERIFIED")
     if state.customer_payment_due:
         reasons.append("CUSTOMER_PAYMENT_DUE")
+    if state.advisory_review_pending:
+        reasons.append("ADVISORY_REVIEW_PENDING")
     if not state.consent_satisfied:
         reasons.append("CONSENT_NOT_SATISFIED")
     if state.retention_status is not RetentionStatus.COMPLIANT:

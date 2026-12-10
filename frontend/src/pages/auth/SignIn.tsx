@@ -51,7 +51,7 @@ export default function SignIn() {
   return (
     <div className="signin-backdrop flex min-h-full flex-col items-center justify-center px-4 py-10">
       <div className="glass w-full max-w-md rounded-3xl border border-card/40 p-6 shadow-xl sm:p-7">
-        <Logo title="Loan Assistance System" subtitle="SECURE ACCESS PORTAL" />
+        <Logo title="Loan Advisory Services" subtitle="SECURE ACCESS PORTAL" />
         <h1 className="mt-7 text-2xl font-extrabold tracking-tight">Sign in</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
           Use your registered mobile number or user ID and password to access your dashboard.

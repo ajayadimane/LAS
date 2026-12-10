@@ -1,0 +1,160 @@
+{% extends "_base.html.j2" %}
+{% block width %}820px{% endblock %}
+{% block title %}Advisory form {{ ref }}{% endblock %}
+{% block content %}
+<h1>Advisory form {{ ref }}</h1>
+<p class="muted">{{ service_name }} &middot; report version {{ version }} &middot; please submit by <b>{{ submit_by }}</b></p>
+
+<div class="box">
+<b>Documents</b><br>
+<a href="{{ dpr_url }}">Download the DPR</a> &middot;
+<a href="{{ report_url }}">Download the LAS analysis report (PDF)</a>
+</div>
+
+<table class="kv">
+{% for k, v in rows %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}
+</table>
+
+{% if errors %}<div class="errbox">Please check the answers marked below.{% if errors.get('form') %} {{ errors.get('form') }}{% endif %}</div>{% endif %}
+
+<form method="post" action="" id="advisory-form">
+
+<h2>A. Declaration</h2>
+<label class="inline"><input type="checkbox" name="no_conflict" value="1" {% if values.no_conflict %}checked{% endif %}> I have no conflict of interest with this customer or project.</label><br>
+<label class="inline"><input type="checkbox" name="confidential" value="1" {% if values.confidential %}checked{% endif %}> I will keep the documents confidential and delete them after this review.</label>
+{% if errors.get('declaration') %}<div class="err">{{ errors.get('declaration') }}</div>{% endif %}
+
+<h2>B. The LAS analysis</h2>
+<label>Overall, the LAS analysis is</label>
+{% for k, label in choices.accuracy.items() %}<label class="inline"><input type="radio" name="accuracy" value="{{ k }}" {% if values.accuracy == k %}checked{% endif %}> {{ label }}</label>{% endfor %}
+{% if errors.get('accuracy') %}<div class="err">{{ errors.get('accuracy') }}</div>{% endif %}
+
+{% if findings %}
+<p class="muted">For each finding in the LAS report: do you agree?</p>
+{% for f in findings %}
+{% set fv = values.findings.get(f.finding_id, {}) %}
+<div class="finding">
+<div><span class="sev">{{ f.severity }}</span><b>{{ f.finding_id }}.</b> {{ f.title }}</div>
+{% for k, label in choices.verdict.items() %}<label class="inline"><input type="radio" name="finding_{{ f.finding_id }}_verdict" value="{{ k }}" {% if fv.get('verdict') == k %}checked{% endif %}> {{ label }}</label>{% endfor %}
+<input type="text" name="finding_{{ f.finding_id }}_comment" value="{{ fv.get('comment', '') }}" maxlength="1000" placeholder="Comment (optional)">
+{% if errors.get('finding_' ~ f.finding_id) %}<div class="err">{{ errors.get('finding_' ~ f.finding_id) }}</div>{% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+<label for="missed_issues">Issues the LAS analysis missed</label>
+<textarea id="missed_issues" name="missed_issues" maxlength="3000">{{ values.missed_issues }}</textarea>
+
+<h2>C. Loan prospects</h2>
+<label>Chance of sanction as the DPR stands</label>
+{% for k, label in choices.likelihood.items() %}<label class="inline"><input type="radio" name="likelihood_as_is" value="{{ k }}" {% if values.likelihood_as_is == k %}checked{% endif %}> {{ label }}</label>{% endfor %}
+{% if errors.get('likelihood_as_is') %}<div class="err">{{ errors.get('likelihood_as_is') }}</div>{% endif %}
+<label>Chance of sanction after your suggested improvements</label>
+{% for k, label in choices.likelihood.items() %}<label class="inline"><input type="radio" name="likelihood_after_fixes" value="{{ k }}" {% if values.likelihood_after_fixes == k %}checked{% endif %}> {{ label }}</label>{% endfor %}
+{% if errors.get('likelihood_after_fixes') %}<div class="err">{{ errors.get('likelihood_after_fixes') }}</div>{% endif %}
+<label for="sanctionable_amount_inr">Amount likely to be sanctioned, in rupees (optional)</label>
+<input type="text" inputmode="numeric" id="sanctionable_amount_inr" name="sanctionable_amount_inr" value="{{ values.sanctionable_amount_inr }}" maxlength="20" placeholder="e.g. 1500000">
+{% if errors.get('sanctionable_amount_inr') %}<div class="err">{{ errors.get('sanctionable_amount_inr') }}</div>{% endif %}
+<label for="key_risks">Key risks a bank will see</label>
+<textarea id="key_risks" name="key_risks" maxlength="3000">{{ values.key_risks }}</textarea>
+
+<h2>D. What to improve</h2>
+<p class="muted">Up to 10 items, in the DPR, the documents, the financials or the analysis. Leave unused rows empty.</p>
+{% for imp in values.improvements %}
+<div class="imp">
+<select name="imp_{{ loop.index0 }}_area" aria-label="Area">
+<option value="">Area</option>
+{% for k, label in choices.area.items() %}<option value="{{ k }}" {% if imp.area == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+<select name="imp_{{ loop.index0 }}_priority" aria-label="Priority">
+<option value="">Priority</option>
+{% for k, label in choices.priority.items() %}<option value="{{ k }}" {% if imp.priority == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+<input type="text" name="imp_{{ loop.index0 }}_text" value="{{ imp.text }}" maxlength="500" placeholder="What should be done">
+</div>
+{% if errors.get('imp_' ~ loop.index0) %}<div class="err">{{ errors.get('imp_' ~ loop.index0) }}</div>{% endif %}
+{% endfor %}
+
+<h2>E. Banks and schemes</h2>
+<label>Banks likely to sanction this loan</label>
+<div class="grid">
+{% for k, label in choices.banks.items() %}<label class="inline"><input type="checkbox" name="suitable_banks" value="{{ k }}" {% if k in values.suitable_banks %}checked{% endif %}> {{ label }}</label>{% endfor %}
+</div>
+<label for="other_banks">Other banks (comma-separated)</label>
+<input type="text" id="other_banks" name="other_banks" value="{{ values.other_banks }}" maxlength="300">
+<label for="best_bank">Best fit bank</label>
+<select id="best_bank" name="best_bank">
+<option value="">-</option>
+{% for k, label in choices.banks.items() %}<option value="{{ k }}" {% if values.best_bank == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+<label for="best_bank_reason">Why this bank</label>
+<textarea id="best_bank_reason" name="best_bank_reason" maxlength="1000">{{ values.best_bank_reason }}</textarea>
+<label>Suitable schemes</label>
+<div class="grid">
+{% for k, label in choices.schemes.items() %}<label class="inline"><input type="checkbox" name="suitable_schemes" value="{{ k }}" {% if k in values.suitable_schemes %}checked{% endif %}> {{ label }}</label>{% endfor %}
+</div>
+<label for="other_schemes">Other schemes (comma-separated)</label>
+<input type="text" id="other_schemes" name="other_schemes" value="{{ values.other_schemes }}" maxlength="300">
+<label for="banks_to_avoid">Banks to avoid, and why</label>
+<textarea id="banks_to_avoid" name="banks_to_avoid" maxlength="1000">{{ values.banks_to_avoid }}</textarea>
+
+<h2>F. Recommendation</h2>
+<label for="customer_note">Your advice to the customer (shown to the customer)</label>
+<textarea id="customer_note" name="customer_note" maxlength="2000" style="min-height:130px">{{ values.customer_note }}</textarea>
+{% if errors.get('customer_note') %}<div class="err">{{ errors.get('customer_note') }}</div>{% endif %}
+<label for="internal_note">Note to the LAS team (never shown to the customer)</label>
+<textarea id="internal_note" name="internal_note" maxlength="3000">{{ values.internal_note }}</textarea>
+
+<h2>G. About this review</h2>
+<label>Your confidence in this opinion</label>
+{% for k, label in choices.confidence.items() %}<label class="inline"><input type="radio" name="confidence" value="{{ k }}" {% if values.confidence == k %}checked{% endif %}> {{ label }}</label>{% endfor %}
+{% if errors.get('confidence') %}<div class="err">{{ errors.get('confidence') }}</div>{% endif %}
+<label for="hours_spent">Hours spent (optional)</label>
+<input type="number" step="0.5" min="0" max="200" id="hours_spent" name="hours_spent" value="{{ values.hours_spent }}">
+{% if errors.get('hours_spent') %}<div class="err">{{ errors.get('hours_spent') }}</div>{% endif %}
+
+<p class="muted">Your answers are saved in this browser as you type, so you can come back to this page. Nothing is sent until you submit.</p>
+<button class="btn" type="submit">Submit the advisory opinion</button>
+</form>
+
+<script>
+(function () {
+  var form = document.getElementById("advisory-form");
+  var key = "las-advisory-draft-{{ ref }}";
+  var fresh = {{ "true" if fresh else "false" }};
+  function save() {
+    var data = [];
+    for (var i = 0; i < form.elements.length; i++) {
+      var el = form.elements[i];
+      if (!el.name) continue;
+      if ((el.type === "checkbox" || el.type === "radio")) { if (el.checked) data.push([el.name, el.value]); }
+      else if (el.tagName !== "BUTTON") data.push([el.name, el.value]);
+    }
+    try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) {}
+  }
+  function restore() {
+    var raw; try { raw = localStorage.getItem(key); } catch (e) { return; }
+    if (!raw) return;
+    var data; try { data = JSON.parse(raw); } catch (e) { return; }
+    for (var i = 0; i < form.elements.length; i++) {
+      var el = form.elements[i];
+      if (el.type === "checkbox" || el.type === "radio") el.checked = false;
+    }
+    data.forEach(function (pair) {
+      var els = form.elements[pair[0]];
+      if (!els) return;
+      var list = els.length !== undefined && !els.tagName ? els : [els];
+      for (var j = 0; j < list.length; j++) {
+        var el = list[j];
+        if (el.type === "checkbox" || el.type === "radio") { if (el.value === pair[1]) el.checked = true; }
+        else el.value = pair[1];
+      }
+    });
+  }
+  if (fresh) restore();
+  form.addEventListener("input", save);
+  form.addEventListener("change", save);
+  form.addEventListener("submit", function () { try { localStorage.removeItem(key); } catch (e) {} });
+})();
+</script>
+{% endblock %}

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
+  myAdvisoryPdfPath,
   myReportPdfPath,
+  useMyServiceAdvisory,
   useMyServiceReport,
   useMyServiceReportAnnexures,
   useMyDues,
@@ -9,6 +11,7 @@ import {
 import { ApiError } from "@/api/client";
 import { dueCode, type CustomerService } from "@/api/services";
 import { DocumentPreview } from "@/components/DocumentPreview";
+import { ExpertReviewCard } from "@/components/ExpertReviewCard";
 import { ReportPaymentDue } from "@/components/ReportPaymentDue";
 import { ReportSummarySection } from "@/components/ReportSummarySection";
 import { UpiQr, upiLink } from "@/components/ui/UpiQr";
@@ -28,6 +31,8 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
   // The full report only matters once the summary says it is released: a
   // second parallel call would just repeat the same 403 and vendor lookup.
   const query = useMyServiceReport(service.code, enabled && summary.isSuccess);
+  // The expert banker's opinion is released with the report (advisory review).
+  const advisory = useMyServiceAdvisory(service.code, enabled && summary.isSuccess);
   const [previewingPdf, setPreviewingPdf] = useState(false);
   const [showAnnexures, setShowAnnexures] = useState(false);
   const annexures = useMyServiceReportAnnexures(service.code, enabled && showAnnexures);
@@ -90,6 +95,7 @@ export function CustomerAnalysisReport({ service }: { service: CustomerService }
         }
       />
 
+      <ExpertReviewCard query={advisory} pdfPath={myAdvisoryPdfPath(service.code)} serviceName={service.name} />
     </div>
   );
 }

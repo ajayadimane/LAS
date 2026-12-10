@@ -14,8 +14,13 @@ logger = get_logger(__name__)
 
 
 class IntakeWorker:
-    def __init__(self, processor: IntakeProcessor, poll_seconds: float) -> None:
+    def __init__(
+        self, processor: IntakeProcessor, poll_seconds: float, advisory=None
+    ) -> None:
         self._processor = processor
+        # The advisory desk (app/services/advisory/desk.py), run after each
+        # intake pass when advisory review is on.
+        self._advisory = advisory
         self._poll_seconds = poll_seconds
         self._stop = asyncio.Event()
         self._task: asyncio.Task | None = None
@@ -32,6 +37,13 @@ class IntakeWorker:
                     logger.info("intake_worker_pass %s", counts)
             except Exception:
                 logger.exception("intake_worker_pass_failed")
+            if self._advisory is not None:
+                try:
+                    counts = await self._advisory.tick()
+                    if counts:
+                        logger.info("advisory_desk_pass %s", counts)
+                except Exception:
+                    logger.exception("advisory_desk_pass_failed")
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=self._poll_seconds)
             except asyncio.TimeoutError:

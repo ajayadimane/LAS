@@ -27,7 +27,7 @@ from app.services.dpr_agentic.report_service import (
     access_report_versions,
     source_reference,
 )
-from app.services.dpr_agentic.report_store import list_report_versions, get_cam_snapshot
+from app.services.dpr_agentic.report_store import get_cam_snapshot, list_report_versions
 from app.services.dpr_agentic.schemas import AnalysisResult
 from app.services.enrolment import EnrolmentService, UnknownServiceError
 
@@ -43,11 +43,15 @@ def _not_released(run: dict, decision) -> HTTPException:
         "status": run["status"],
         "reasons": list(decision.reasons),
     }
-    # While it is being analysed: when this analysis started (the run's
-    # created_at, reset when a failed run is requeued), so the dashboard can
-    # count down DPR_REPORT_ETA_MINUTES from it.
+    # While it is being analysed or reviewed by an advisor: when this
+    # analysis started (the run's created_at, reset when a failed run is
+    # requeued), so the dashboard can count down the catalog's
+    # report_eta_minutes from it.
     started = run.get("created_at")
-    if run["status"] in ("QUEUED", "RUNNING") and started is not None:
+    in_progress = run["status"] in ("QUEUED", "RUNNING") or (
+        "ADVISORY_REVIEW_PENDING" in decision.reasons
+    )
+    if in_progress and started is not None:
         body["started_at"] = started.isoformat()
     return HTTPException(status.HTTP_403_FORBIDDEN, body)
 
@@ -334,3 +338,60 @@ async def resolve_versions(
         raise _not_released(run, decision)
     response.headers.update(NO_STORE)
     return versions
+
+
+async def resolve_advisory(
+    *,
+    engine,
+    person_id: str,
+    code: str,
+    broker_id: str | None,
+    service: EnrolmentService,
+    ctx: VendorCallContext,
+    settings,
+    version: int | None,
+    as_pdf: bool,
+    not_found: HTTPException,
+    unknown_service: Callable[[str], HTTPException],
+):
+    """The external advisor's opinion on this report (advisory review), as
+    JSON or its PDF. Same gate as the report itself -- released together --
+    then 404 if this version has no opinion (reviewed before advisory
+    review existed, or released by ops without one)."""
+    from app.services.advisory.opinion import view as advisory_view
+    from app.services.advisory.store import released_opinion
+
+    try:
+        decision, report, run = await access_report(
+            engine, person_id, code, broker_id, service, ctx, version=version
+        )
+    except ReportNotFoundError:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "No analysis has been run for this service yet."
+        ) from None
+    except CustomerNotFoundError:
+        raise not_found from None
+    except UnknownServiceError:
+        raise unknown_service(code) from None
+    if not decision.can_release or report is None:
+        raise _not_released(run, decision)
+    record = released_opinion(engine, source_reference(person_id, code), version)
+    if record is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "This report has no expert review."
+        )
+    if as_pdf:
+        if record.pdf is None:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "The PDF of this expert review is not available.",
+            )
+        return Response(
+            content=record.pdf,
+            media_type="application/pdf",
+            headers={
+                **NO_STORE,
+                "Content-Disposition": 'attachment; filename="expert-review.pdf"',
+            },
+        )
+    return advisory_view(settings, record)

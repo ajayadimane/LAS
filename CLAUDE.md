@@ -208,11 +208,13 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   `error.details.override` = `CONFIRM` (Pay now, or Pay later settled: "analyse anyway?",
   yes = re-send with `accept_name_mismatch=true`) or `PAY_NOW_REQUIRED` (Pay later still owed:
   settle the dues by QR, BA confirms via `dues/confirm` on `due_service`, then re-send);
-  the server enforces it, the run records who (`name_override_by`, migration 019), and the
-  report (summary + PDF cover) says so; email intake still refuses; `src/lib/dprMismatch.ts`;
-  once queued, the dashboard counts down `DPR_REPORT_ETA_MINUTES` (30) from the
-  report 403's `started_at`, and the intake mail says "ready in about 30 minutes"
-  (user 2026-12-02);
+  the server enforces it, the run records who (`name_override_by`, migration
+  `019_dpr_name_override`), and the report (summary + PDF cover) says so; email intake still
+  refuses; `src/lib/dprMismatch.ts`;
+  once queued, the dashboard counts down the catalog's `report_eta_minutes` from the
+  report 403's `started_at` (`DPR_REPORT_ETA_MINUTES`, 30, plus `ADVISORY_ETA_HOURS`,
+  48, when advisory review is on), and the intake mail says "ready in about N"
+  (user 2026-12-02, 2026-12-09);
   base64 JSON in `F_Doc`, 15 MB cap (`DOCUMENT_MAX_BYTES`, user 2026-12-01; sent to the UI as `catalog.uploads`). **Every customer-list call
   returns all custom fields, documents included: move documents to object
   storage (e.g. MinIO) before many customers have them** (only
@@ -359,6 +361,28 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   confirmation (the QR is still a placeholder). Never re-enable LAS_Email's own business jobs or
   outbox: its `partner_onboarding` registers customers in iWallet directly with random
   address/bank values.
+- **Advisory review (LASA)** (user, 2026-12-09; plan
+  `~/.claude/plans/in-the-current-implementation-functional-backus.md`). Every DPR
+  report of `ADVISORY_SERVICES` stored since `ADVISORY_REQUIRED_FROM` is reviewed by an
+  external advisor (retired banker) before **the customer and the BD** see it; both get
+  the report and the opinion together. `app/services/advisory/`, migration `019_advisory_review`, behind
+  `ADVISORY_ENABLED` (off = old behaviour). Gate: reason `ADVISORY_REVIEW_PENDING`
+  (`store.held_for_review`, fails closed), and `reports.discover` holds the wallet sync
+  ("Report ready" + PDF) until the review is RELEASED/WAIVED. The desk runs in the intake
+  worker loop: picks the advisor (`matching.py`: hard filters, then expertise/rating/
+  turnaround/fee/capacity score; PRIMARY first, an equivalent RESERVE after a decline or
+  timeout), mails an anonymised invite from **lasa@integramicro.co.in** (own SMTP login,
+  `ADVISORY_SMTP_*`), and after the advisor accepts on our page sends the DPR (read from
+  the wallet `F_Doc`) + LAS report PDF + form link. The form is a signed single-use page
+  (`app/api/advisory_web.py`, like the lead form); **no mailbox is read** (user chose a
+  web form). Accept 4 h, submit 24 h, reminder halfway; max 4 advisors, then
+  NEEDS_ATTENTION + `ADVISORY_OPS_EMAIL`. Opinions stored encrypted (key derived from
+  `INTAKE_ENCRYPTION_KEY`); the customer/BD view (`/advisory` routes) never carries the
+  internal note or, unless `ADVISORY_SHOW_ADVISOR_NAME`, the advisor's name. The panel
+  lives in the `advisors` table, edited **only via `scripts/advisors.py`** (validates
+  tags against `vocabulary.py`; CSV import/export); ops: `scripts/advisory.py`
+  (list/show/reassign/waive/payouts). Open: customer consent text for sharing the DPR,
+  how advisors are paid, a person reading lasa@ replies, advisory PDF in the wallet.
 - Service prefixes: `/IdentityAccessMgmt` (identity), `/customermgmt` (persons and
   custom field definitions), `/regularWallet` (wallet creation),
   `/walletInfoRetrieval` (all reads).

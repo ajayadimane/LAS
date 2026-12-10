@@ -803,9 +803,13 @@ def report_ready(
     version: int,
     report,
     outcome: str,
+    advisory: tuple[list[str], list[str]] | None = None,
+    attachments: tuple[tuple[str, str, bytes], ...] = (),
 ) -> Mail:
     """A DPR analysis report is finished. `report` is the AnalysisResult (or
-    None); only counts and the most serious finding titles are quoted."""
+    None); only counts and the most serious finding titles are quoted.
+    `advisory` = the expert review's headline (text lines, HTML parts),
+    `attachments` = the report and opinion PDFs (advisory review)."""
     lines = [
         f"The {service_name} report for {who} ({mobile}) is ready (version {version})."
     ]
@@ -827,6 +831,9 @@ def report_ready(
         if serious:
             lines += ["Most important:", *[f"  - {t}" for t in serious]]
             html += ["<p><b>Most important:</b></p>", _list(serious)]
+    if advisory is not None:
+        lines += advisory[0]
+        html += advisory[1]
     note = _REPORT_OUTCOME.get(outcome, _REPORT_OUTCOME["STATUS_ONLY"])
     lines += ["", note, "Open it on the dashboard to read the full report."]
     html.append(
@@ -839,6 +846,7 @@ def report_ready(
         text="\n".join(["Hello,", "", *lines, "", _FOOTER_PLAIN]),
         html=_html(["<p>Hello,</p>", *html]),
         auto_submitted=True,
+        attachments=attachments,
     )
 
 

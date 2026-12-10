@@ -1,5 +1,6 @@
 """Application settings. Everything the app needs comes from here or .env."""
 
+from datetime import datetime
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
@@ -643,6 +644,81 @@ class Settings(BaseSettings):
     # Submissions (feedback + grievances) one customer may make per day.
     feedback_daily_limit: int = Field(default=10, gt=0)
 
+    # --- Advisory review (LASA; user, 2026-12-09) ---------------------------
+    # Every DPR analysis report is reviewed by an external advisor (a retired
+    # banker) before the customer or the BA sees it; both get the report and
+    # the advisory opinion together (app/services/advisory/). Off = reports
+    # are released as soon as they are stored, as before.
+    advisory_enabled: bool = False
+    # Reports stored before this moment are not held for review (they were
+    # released already). Required when advisory_enabled. ISO 8601 with a
+    # time zone, e.g. 2026-12-15T00:00:00+05:30.
+    advisory_required_from: datetime | None = None
+    # Services whose reports are reviewed.
+    advisory_services: list[str] = Field(
+        default_factory=lambda: ["DPR_ANALYSIS", "DPR_REANALYSIS"]
+    )
+    # The advisory mailbox (Zoho). Same SMTP host/port as smtp_*; its own
+    # login. No password = no advisor mail is sent (reviews wait, ops alerted
+    # in the log).
+    advisory_mail_from: str = "lasa@integramicro.co.in"
+    advisory_mail_from_name: str = "LAS Advisory"
+    advisory_smtp_username: str | None = None  # defaults to advisory_mail_from
+    advisory_smtp_password: SecretStr | None = None
+    # How long an advisor has to accept an invitation, then to submit the
+    # form once accepted; a reminder goes at this fraction of the latter.
+    advisory_accept_hours: float = Field(default=4.0, gt=0)
+    advisory_submit_hours: float = Field(default=24.0, gt=0)
+    advisory_reminder_at_fraction: float = Field(default=0.5, gt=0, lt=1)
+    # What the customer is told the expert review adds to the analysis time.
+    advisory_eta_hours: float = Field(default=48.0, gt=0)
+    # Advisors asked for one report before ops take over (primary + reserves).
+    advisory_max_attempts: int = Field(default=4, ge=1, le=20)
+    # Advisors charging more than this per review are never chosen. None = no cap.
+    advisory_max_fee_inr: float | None = Field(default=None, ge=0)
+    # Weights of the selection score (app/services/advisory/matching.py).
+    advisory_score_weights: dict[str, float] = Field(
+        default_factory=lambda: {
+            "expertise": 35.0,
+            "rating": 25.0,
+            "turnaround": 20.0,
+            "fee": 10.0,
+            "capacity": 10.0,
+        }
+    )
+    # The DPR is attached to the advisor's mail up to this size, else only
+    # linked (the LAS report PDF is always attached).
+    advisory_attach_max_bytes: int = Field(default=10 * 1024 * 1024, ge=0)
+    # Reviews no advisor could take, and opinions saying the analysis is
+    # wrong, are emailed here. None = logged only.
+    advisory_ops_email: str | None = None
+    # Show the advisor's name to the customer and BA. Off = "an LAS Expert
+    # Panel banker, ex-<bank>, <n> years".
+    advisory_show_advisor_name: bool = False
+    # Lifetime of the links in advisor mails. The assignment's state is the
+    # real gate; this only bounds a leaked link.
+    advisory_link_hours: float = Field(default=96.0, gt=0)
+
+    @field_validator(
+        "advisory_max_fee_inr",
+        "advisory_smtp_username",
+        "advisory_ops_email",
+        "advisory_required_from",
+        mode="before",
+    )
+    @classmethod
+    def _blank_advisory_means_unset(cls, v: object) -> object:
+        """`ADVISORY_MAX_FEE_INR=` (present, empty) is how .env.example spells
+        "unset"; without this an empty string fails float parsing at startup."""
+        return None if isinstance(v, str) and not v.strip() else v
+
+    @property
+    def report_eta_minutes(self) -> int:
+        """What the dashboard counts down and the mails promise: the analysis
+        plus, when advisors review it, the expert review."""
+        extra = int(self.advisory_eta_hours * 60) if self.advisory_enabled else 0
+        return self.dpr_report_eta_minutes + extra
+
     @field_validator("intake_bd_senders")
     @classmethod
     def _lower_case_senders(cls, v: dict[str, str]) -> dict[str, str]:
@@ -670,6 +746,19 @@ class Settings(BaseSettings):
             netloc = parts.netloc.replace(host, host.rstrip("."), 1)
             parts = parts._replace(netloc=netloc)
         return urlunsplit(parts)
+
+    @model_validator(mode="after")
+    def _advisory_needs_a_start(self) -> "Settings":
+        if self.advisory_enabled:
+            if self.advisory_required_from is None:
+                raise ValueError(
+                    "advisory_enabled needs advisory_required_from: reports "
+                    "stored before it were released already and must not be "
+                    "locked again."
+                )
+            if self.advisory_required_from.tzinfo is None:
+                raise ValueError("advisory_required_from needs a time zone")
+        return self
 
     @model_validator(mode="after")
     def _wallet_stub_only_outside_production(self) -> "Settings":

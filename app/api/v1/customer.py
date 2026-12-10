@@ -22,6 +22,7 @@ from app.api.uploads import file_response, read_upload
 from app.clients.vendor_client import VendorCallContext
 from app.core.config import Settings
 from app.core.exceptions import AppError
+from app.schemas.advisory import AdvisoryOpinionView
 from app.schemas.customer import CustomerProfile
 from app.schemas.enrolment import (
     CustomerServices,
@@ -44,6 +45,7 @@ from app.services.dpr_agentic.document_queue import (
     upload_and_queue_analysis,
 )
 from app.services.dpr_agentic.report_http import (
+    resolve_advisory,
     resolve_annexures,
     resolve_findings,
     resolve_report,
@@ -353,6 +355,37 @@ async def my_report(
         not_found=_NO_RECORD,
         unknown_service=_unknown_service,
     )
+
+
+@router.get("/services/{code}/advisory", response_model=AdvisoryOpinionView)
+async def my_advisory(
+    code: str,
+    request: Request,
+    response: Response,
+    format: Literal["json", "pdf"] = Query(default="json"),
+    version: int | None = Query(default=None, ge=1),
+    me: str = Depends(require_customer),
+    service: EnrolmentService = Depends(get_enrolment_service),
+    settings: Settings = Depends(get_app_settings),
+    ctx: VendorCallContext = Depends(get_authenticated_context),
+) -> AdvisoryOpinionView | Response:
+    """The expert banker's review of my DPR report (advisory review), shown
+    beside the report and released with it. 404 = this report has none."""
+    result = await resolve_advisory(
+        engine=_dpr_engine(request, settings),
+        person_id=me,
+        code=code,
+        broker_id=None,
+        service=service,
+        ctx=ctx,
+        settings=settings,
+        version=version,
+        as_pdf=format == "pdf",
+        not_found=_NO_RECORD,
+        unknown_service=_unknown_service,
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    return result
 
 
 @router.get("/services/{code}/report/findings", response_model=list[Finding])

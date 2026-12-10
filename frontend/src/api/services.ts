@@ -489,3 +489,48 @@ export const dueCode = (s: Pick<CustomerService, "code" | "round">) => (s.round 
 
 /** The customer's own services, without the report follow-ups. */
 export const mainServices = <T extends { parent: string | null }>(services: T[]) => services.filter((s) => !s.parent);
+
+
+// --- Advisory review: an expert banker's opinion on the report ------------------
+
+export type AdvisoryAccuracy = "CORRECT" | "MOSTLY_CORRECT" | "PARTLY_CORRECT" | "INCORRECT";
+export type AdvisoryLikelihood = "HIGH" | "MEDIUM" | "LOW" | "UNLIKELY";
+
+/** The opinion as the customer and the BD see it (app/schemas/advisory.py
+ * AdvisoryOpinionView). Released together with the report; 404 = none. */
+export interface AdvisoryOpinion {
+  reference: string;
+  version: number;
+  reviewed_at: string;
+  reviewer: { label: string; former_bank: string | null; years_experience: number | null };
+  accuracy: AdvisoryAccuracy;
+  accuracy_label: string;
+  finding_reviews: { finding_id: string; title: string; verdict: "AGREE" | "DISAGREE" | "UNSURE"; comment: string }[];
+  missed_issues: string;
+  likelihood_as_is: AdvisoryLikelihood;
+  likelihood_after_fixes: AdvisoryLikelihood;
+  sanctionable_amount_inr: number | null;
+  key_risks: string;
+  improvements: { area: "DPR" | "DOCUMENTS" | "FINANCIALS" | "ANALYSIS"; priority: "MUST" | "SHOULD"; text: string }[];
+  suitable_banks: string[];
+  best_bank: string;
+  best_bank_reason: string;
+  suitable_schemes: string[];
+  banks_to_avoid: string;
+  customer_note: string;
+  confidence: "HIGH" | "MEDIUM" | "LOW";
+  has_pdf: boolean;
+}
+
+export const advisoryPdfPath = (bdId: string, personId: string, code: string) =>
+  `${customerPath(bdId, personId, `services/${encodeURIComponent(code)}/advisory`)}&format=pdf`;
+
+/** The expert banker's opinion on one customer's report. Fetch it only once
+ * the report itself is released (same gate); a 404 means it has none. */
+export const useServiceAdvisory = (bdId: string, personId: string, code: string, enabled: boolean) =>
+  useQuery<AdvisoryOpinion, ApiError>({
+    queryKey: [...reportKey(bdId, personId, code), "advisory"],
+    queryFn: () => api.get<AdvisoryOpinion>(customerPath(bdId, personId, `services/${encodeURIComponent(code)}/advisory`)),
+    enabled,
+    retry: false,
+  });

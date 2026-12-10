@@ -1,16 +1,19 @@
 import { useState } from "react";
 import { ApiError } from "@/api/client";
 import {
+  advisoryPdfPath,
   dueCode,
   reportPdfPath,
   useConfirmCustomerPaid,
   useCustomerDues,
+  useServiceAdvisory,
   useServiceReport,
   useServiceReportAnnexures,
   useServiceReportSummary,
   type CustomerService,
 } from "@/api/services";
 import { DocumentPreview } from "@/components/DocumentPreview";
+import { ExpertReviewCard } from "@/components/ExpertReviewCard";
 import { ReportPaymentDue } from "@/components/ReportPaymentDue";
 import { ReportSummarySection } from "@/components/ReportSummarySection";
 import { Button } from "@/components/ui/Button";
@@ -33,6 +36,8 @@ export function AnalysisReportCard({ bdId, personId, service }: { bdId: string; 
   // The full report only matters once the summary says it is released: a
   // second parallel call would just repeat the same 403 and vendor lookup.
   const query = useServiceReport(bdId, personId, service.code, enabled && summary.isSuccess);
+  // The expert banker's opinion is released with the report (advisory review).
+  const advisory = useServiceAdvisory(bdId, personId, service.code, enabled && summary.isSuccess);
   const [previewingPdf, setPreviewingPdf] = useState(false);
   const [showAnnexures, setShowAnnexures] = useState(false);
   const annexures = useServiceReportAnnexures(bdId, personId, service.code, enabled && showAnnexures);
@@ -99,6 +104,11 @@ export function AnalysisReportCard({ bdId, personId, service }: { bdId: string; 
         }
       />
 
+      <ExpertReviewCard
+        query={advisory}
+        pdfPath={advisoryPdfPath(bdId, personId, service.code)}
+        serviceName={service.name}
+      />
     </div>
   );
 }
