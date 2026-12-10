@@ -1,16 +1,8 @@
 import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/cn";
-import { useAnalysisCountdown } from "@/lib/reportState";
+import { etaText, useAnalysisCountdown } from "@/lib/reportState";
 
-export { DEFAULT_REPORT_ETA_MINUTES, useReportEtaMinutes } from "@/lib/reportState";
-
-/** "about 30 minutes", "about 48 hours", "about 4 days": whole hours and days,
- * rounded down, exactly as the backend's eta_text (app/services/eta.py). */
-export const etaText = (minutes: number): string => {
-  if (minutes < 120) return `about ${minutes} minutes`;
-  const hours = Math.floor(minutes / 60);
-  return hours <= 72 ? `about ${hours} hours` : `about ${Math.floor(hours / 24)} days`;
-};
+export { DEFAULT_REPORT_ETA_MINUTES, etaText, useReportEtaMinutes } from "@/lib/reportState";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

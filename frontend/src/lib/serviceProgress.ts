@@ -1,6 +1,7 @@
 import type { CustomerService, DocumentWithAnalysisResponse } from "@/api/services";
 import type { Tone } from "@/components/ui/StatusPill";
 import { isGuaranteed } from "@/lib/customerStatus";
+import { etaText } from "@/lib/reportState";
 
 /**
  * Where one service stands, read the same way by the web and mobile screens:
@@ -106,7 +107,7 @@ export function customerUploadMessage(
   if (!res) return { ok: true, text: `${fileName} uploaded: sent for review` };
   if (res.wallet_storage_status === "FAILED") return { ok: false, text: `${fileName} could not be saved. Please try again.` };
   if (res.analysis_status === "QUEUED") {
-    return { ok: true, text: `${fileName} uploaded: analysis started. Your report will be ready in about ${etaMinutes} minutes.` };
+    return { ok: true, text: `${fileName} uploaded: analysis started. Your report will be ready in ${etaText(etaMinutes)}.` };
   }
   if (res.analysis_status === "RATE_LIMITED") {
     return { ok: false, text: `${fileName} uploaded. Today's analysis limit is reached; please try again tomorrow.` };
@@ -117,7 +118,7 @@ export function customerUploadMessage(
 /** What to tell the BD after uploading a customer's document. */
 export const bdUploadMessage = (service: CustomerService, res: DocumentWithAnalysisResponse, etaMinutes: number) =>
   service.analysed && res.analysis_status === "QUEUED"
-    ? `${service.name}: document uploaded, analysis started. The report will be ready in about ${etaMinutes} minutes.`
+    ? `${service.name}: document uploaded, analysis started. The report will be ready in ${etaText(etaMinutes)}.`
     : `${service.name}: document uploaded`;
 
 /* ---- Follow-ups (DPR reanalysis / correction) ---- */

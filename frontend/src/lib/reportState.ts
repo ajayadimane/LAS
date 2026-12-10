@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ApiError } from "@/api/client";
 import { useCatalog, type ReportSummary } from "@/api/services";
-import { analysisFailed } from "@/api/reportLock";
+import { analysisFailed, underAdvisoryReview } from "@/api/reportLock";
 import type { Tone } from "@/components/ui/StatusPill";
 import { moneyToRupees, parseFinancialNumber } from "@/lib/format";
 
@@ -20,7 +20,8 @@ export const READINESS_COPY: Record<ReportSummary["readiness_status"], { label: 
 
 /** The 403 "not available yet" body: { detail: { detail, status, reasons, started_at } }. */
 interface LockedBody {
-  /** started_at: when the current analysis started, sent while QUEUED/RUNNING. */
+  /** started_at: when the current analysis started, sent while QUEUED/RUNNING
+   * and while an expert banker reviews the finished report. */
   detail?: { detail?: string; status?: string; reasons?: string[]; started_at?: string };
 }
 
@@ -36,7 +37,8 @@ export type ReportView =
   | { kind: "none" }
   | { kind: "payment_due" }
   | { kind: "failed" }
-  | { kind: "running"; startedAt: string }
+  /** stage "advisory": the analysis is done and an expert banker is reviewing it. */
+  | { kind: "running"; startedAt: string; stage: "analysis" | "advisory" }
   | { kind: "locked"; status: string | null; reasons: string[] }
   | { kind: "error"; message: string }
   | { kind: "ready"; summary: ReportSummary }
@@ -54,7 +56,9 @@ export function reportView(
   if (error?.status === 404) return { kind: "none" };
   if (error?.status === 403 && withPaymentDue && isCustomerPaymentDue(locked?.reasons)) return { kind: "payment_due" };
   if (analysisFailed(error)) return { kind: "failed" };
-  if (error?.status === 403 && locked?.started_at) return { kind: "running", startedAt: locked.started_at };
+  if (error?.status === 403 && locked?.started_at) return {
+    kind: "running", startedAt: locked.started_at, stage: underAdvisoryReview(error) ? "advisory" : "analysis",
+  };
   if (error?.status === 403) return { kind: "locked", status: locked?.status ?? null, reasons: locked?.reasons ?? [] };
   if (error) return { kind: "error", message: error.message };
   return summary ? { kind: "ready", summary } : { kind: "empty" };
@@ -74,9 +78,18 @@ export function financialFigures(summary: ReportSummary) {
 /** Used until the catalog arrives, or from an older backend (DPR_REPORT_ETA_MINUTES). */
 export const DEFAULT_REPORT_ETA_MINUTES = 30;
 
-/** How long a DPR analysis usually takes, from the server's catalog. */
+/** How long a DPR analysis usually takes, from the server's catalog. With
+ * advisory review on, this includes the expert banker's review (hours). */
 export const useReportEtaMinutes = (): number =>
   useCatalog().data?.report_eta_minutes ?? DEFAULT_REPORT_ETA_MINUTES;
+
+/** "about 30 minutes", "about 48 hours", "about 4 days": whole hours and days,
+ * rounded down, exactly as the backend's eta_text (app/services/eta.py). */
+export const etaText = (minutes: number): string => {
+  if (minutes < 120) return `about ${minutes} minutes`;
+  const hours = Math.floor(minutes / 60);
+  return hours <= 72 ? `about ${hours} hours` : `about ${Math.floor(hours / 24)} days`;
+};
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
