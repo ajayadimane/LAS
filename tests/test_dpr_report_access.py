@@ -595,6 +595,7 @@ def test_report_summary_endpoint_returns_readiness_and_counts(
     body = response.json()
     assert set(body.keys()) == {
         "version",
+        "name_override",
         "readiness_status",
         "must_fix_count",
         "should_fix_count",
@@ -617,6 +618,34 @@ def test_report_summary_endpoint_returns_readiness_and_counts(
         "funding_gap",
         "first_year_dscr",
     }
+
+
+def test_the_summary_says_when_the_dpr_did_not_name_the_customer(
+    dpr_client, dpr_pg, vendor
+):
+    """A DPR analysed at the uploader's request (user, 2026-12-10): the
+    dashboards show the note from the summary's `name_override`."""
+    from unittest.mock import patch
+
+    from app.services.dpr_agentic import jobs
+
+    _paid_person(vendor)
+    sha = hashlib.sha256(b"doc").hexdigest()
+    ref = f"wallet-person-custom-field:{PID}:GEO_CHECK"
+    real_submit = jobs.submit
+
+    def submit_with_override(*args, **kwargs):
+        run_id, created = real_submit(*args, **kwargs)
+        jobs.set_name_override(dpr_pg, run_id, f"bd:{BD_ID}")
+        return run_id, created
+
+    with patch(f"{__name__}.submit", submit_with_override):
+        _submit_completed_run(dpr_pg, source_reference=ref, sha=sha)
+    body = dpr_client.get(
+        "/api/v1/customer/services/GEO_CHECK/report/summary", headers=ME
+    ).json()
+    assert body["name_override"]["by_role"] == "bd"
+    assert body["name_override"]["at"]
 
 
 def test_bd_report_findings_versions_annexures_and_summary_mirror_customer(

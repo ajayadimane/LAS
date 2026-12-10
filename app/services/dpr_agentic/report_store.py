@@ -243,6 +243,14 @@ def store_report(
     multi-minute-long open Postgres transaction holding `FOR UPDATE` row
     locks would be its own problem independent of the render itself.
     """
+    # A DPR analysed although it does not name the customer says so on the
+    # report (JSON and PDF alike; migration 019).
+    from .jobs import get_name_override
+
+    with engine.connect() as conn:
+        name_override = get_name_override(conn, run_id)
+    if name_override != result.name_override:
+        result = result.model_copy(update={"name_override": name_override})
     payload = _canonical_json(result)
     snapshot_sha256 = hashlib.sha256(payload.encode()).hexdigest()
     render_status = "RENDERED" if result.status == "completed" else "PENDING"

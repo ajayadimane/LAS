@@ -77,6 +77,7 @@ body { margin: 0; background: #fff; }
 .kicker { margin-top: 56px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .cover h1 { margin: 12px 0 0; font-size: 42px; line-height: 1.1; font-weight: 800; color: var(--navy); letter-spacing: -0.02em; }
 .lede { margin: 14px 0 0; font-size: 16px; line-height: 1.55; color: #3B4656; max-width: 560px; }
+.override-note { margin: 10px 0 0; padding: 8px 12px; font-size: 13px; line-height: 1.45; color: #7A4B00; background: #FFF4DB; border-left: 3px solid #E0A100; border-radius: 4px; max-width: 560px; }
 .facts { margin-top: 32px; border: 1px solid var(--line); border-radius: 12px; display: grid; grid-template-columns: 1fr 1fr; }
 .cell { padding: 11px 14px; border-bottom: 1px solid var(--rule); }
 .cell.l { border-right: 1px solid var(--rule); }

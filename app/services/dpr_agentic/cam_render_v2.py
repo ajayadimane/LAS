@@ -673,6 +673,30 @@ def build_verification(snapshot: CAMSnapshot) -> dict:
     }
 
 
+def name_override_note(result) -> str | None:
+    """One line for the cover when the DPR does not name the customer and was
+    analysed at the uploader's request (AnalysisResult.name_override)."""
+    override = getattr(result, "name_override", None) if result is not None else None
+    if not override:
+        return None
+    who = (
+        "the Business Associate" if override.get("by_role") == "bd" else "the customer"
+    )
+    when = ""
+    at = override.get("at")
+    if at:
+        from datetime import datetime
+
+        try:
+            when = " on " + datetime.fromisoformat(at).strftime("%d %b %Y")
+        except ValueError:
+            when = ""
+    return (
+        "This DPR does not mention the registered customer's name. It was "
+        f"analysed at the request of {who}{when}."
+    )
+
+
 def render_html(snapshot: CAMSnapshot, result=None) -> str:
     from .cam_render import _env
 
@@ -688,4 +712,5 @@ def render_html(snapshot: CAMSnapshot, result=None) -> str:
         plan=build_action_plan(snapshot),
         fin=build_financials(snapshot),
         ver=build_verification(snapshot),
+        name_override=name_override_note(result),
     )

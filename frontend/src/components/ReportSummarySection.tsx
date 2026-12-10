@@ -5,6 +5,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { READINESS_COPY, reportView } from "@/lib/reportState";
+import { nameOverrideNote } from "@/lib/dprMismatch";
 import { cn } from "@/lib/cn";
 import { AnalysisCountdown } from "@/components/AnalysisCountdown";
 import type { ReactNode } from "react";
@@ -97,8 +98,15 @@ export function ReportSummarySection({
   const fo = s.financial_overview;
   const firstYearDscr = parseFinancialNumber(fo.first_year_dscr?.computed_value);
 
+  const overrideNote = nameOverrideNote(s.name_override);
+
   return (
     <div className="mt-4 space-y-6">
+      {overrideNote && (
+        <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+          <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" /> {overrideNote}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <StatusPill tone={readiness.tone} icon={readiness.tone === "success" ? "checkcircle" : "alert"}>{readiness.label}</StatusPill>
         {s.critical_findings_count > 0 && (

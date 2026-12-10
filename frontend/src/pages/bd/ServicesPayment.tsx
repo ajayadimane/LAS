@@ -26,6 +26,8 @@ import { JOINING_NOW_LABEL, isGuaranteed, readPaymentMode, readPaymentStatus, re
 import { inr, inrShort } from "@/lib/format";
 import { serviceIcon } from "@/lib/serviceIcons";
 import { gstText, paidMode, quoteFor } from "@/lib/pricing";
+import { uploadErrorText, useNameMismatchFlow } from "@/lib/dprMismatch";
+import { DprMismatchDialog } from "@/components/DprMismatchDialog";
 
 /**
  * Step 2 of adding a customer: choose services, pay, upload documents.
@@ -465,11 +467,22 @@ function useServiceUpload(bdId: string, personId: string, service: CustomerServi
   const upload = useUploadDocument(bdId, personId);
   const etaMinutes = useReportEtaMinutes();
   const canUpload = canUploadDocument(service);
-  const onFile = (file: File) =>
-    upload.mutate({ code: service.code, file }, {
-      onSuccess: (res) => toast(bdUploadMessage(service, res, etaMinutes), "success"),
+  // A DPR not in the customer's name: asked "analyse it anyway?" (src/lib/dprMismatch.ts).
+  const mismatch = useNameMismatchFlow();
+  const send = (file: File, acceptNameMismatch = false) =>
+    upload.mutate({ code: service.code, file, acceptNameMismatch }, {
+      onSuccess: (res) => {
+        mismatch.close();
+        toast(bdUploadMessage(service, res, etaMinutes), "success");
+      },
+      onError: (e) => { mismatch.catch(file, e); },
     });
-  return { upload, canUpload, onFile };
+  const onFile = (file: File) => send(file);
+  const mismatchDialog = (
+    <DprMismatchDialog flow={mismatch} busy={upload.isPending} bd={{ bdId, personId }}
+      onProceed={() => mismatch.pending && send(mismatch.pending.file, true)} />
+  );
+  return { upload, canUpload, onFile, mismatchDialog };
 }
 
 /** An opted service on the Services step: status, payment and its document (read-only; uploading is the Uploads step). */
@@ -594,7 +607,7 @@ function UploadProgress({ services }: { services: CustomerService[] }) {
 /** Add customer step 3: one paid service, its key facts, and either the drop area or its document. */
 function UploadPanel({ bdId, personId, service }: { bdId: string; personId: string; service: CustomerService }) {
   const catalog = useCatalog();
-  const { upload, onFile } = useServiceUpload(bdId, personId, service);
+  const { upload, onFile, mismatchDialog } = useServiceUpload(bdId, personId, service);
   const pay = readPaymentStatus(service.payment_status);
   const mode = readPaymentMode(service.payment_mode);
   const description = catalog.data?.services.find((c) => c.code === service.code)?.description;
@@ -634,10 +647,11 @@ function UploadPanel({ bdId, personId, service }: { bdId: string; personId: stri
         )}
         {service.document && <DocumentRow bdId={bdId} personId={personId} service={service} />}
         {(state === "needed" || state === "rejected") && (
-          <Dropzone onFile={onFile} busy={upload.isPending} error={upload.isError ? upload.error.message : null}
+          <Dropzone onFile={onFile} busy={upload.isPending} error={uploadErrorText(upload)}
             busyLabel={service.analysed ? DPR_CHECKING : undefined}
             title={state === "rejected" ? "Drop the corrected document here" : `Drop the ${service.name} document here`} />
         )}
+        {mismatchDialog}
         {state === "review" && (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Icon name="info" className="h-3.5 w-3.5" /> Uploaded and waiting for review. You can upload again only if it is rejected.

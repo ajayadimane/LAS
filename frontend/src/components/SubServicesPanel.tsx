@@ -38,6 +38,8 @@ import { UPI_ID } from "@/data/catalog";
 import { cn } from "@/lib/cn";
 import { inrShort as inr } from "@/lib/format";
 import { paidMode } from "@/lib/pricing";
+import { uploadErrorText, useNameMismatchFlow } from "@/lib/dprMismatch";
+import { DprMismatchDialog } from "@/components/DprMismatchDialog";
 
 /**
  * Report follow-ups, on the Services & Payments page (user, 2026-12-01): for
@@ -289,14 +291,32 @@ function UploadRevised({ scope, code }: { scope: Scope; code: string }) {
 
 function BdUpload({ bdId, personId, code }: { bdId: string; personId: string; code: string }) {
   const upload = useUploadDocument(bdId, personId);
-  return <Dropzone title="Drop the revised DPR here" busy={upload.isPending} busyLabel={DPR_CHECKING}
-    error={upload.isError ? upload.error.message : null} onFile={(file) => upload.mutate({ code, file })} />;
+  const mismatch = useNameMismatchFlow();
+  const send = (file: File, acceptNameMismatch = false) =>
+    upload.mutate({ code, file, acceptNameMismatch }, { onSuccess: mismatch.close, onError: (e) => { mismatch.catch(file, e); } });
+  return (
+    <>
+      <Dropzone title="Drop the revised DPR here" busy={upload.isPending} busyLabel={DPR_CHECKING}
+        error={uploadErrorText(upload)} onFile={(file) => send(file)} />
+      <DprMismatchDialog flow={mismatch} busy={upload.isPending} bd={{ bdId, personId }}
+        onProceed={() => mismatch.pending && send(mismatch.pending.file, true)} />
+    </>
+  );
 }
 
 function MyUpload({ code }: { code: string }) {
   const upload = useUploadMyDocumentForAnalysis();
-  return <Dropzone title="Drop the revised DPR here" busy={upload.isPending} busyLabel={DPR_CHECKING}
-    error={upload.isError ? upload.error.message : null} onFile={(file) => upload.mutate({ code, file })} />;
+  const mismatch = useNameMismatchFlow();
+  const send = (file: File, acceptNameMismatch = false) =>
+    upload.mutate({ code, file, acceptNameMismatch }, { onSuccess: mismatch.close, onError: (e) => { mismatch.catch(file, e); } });
+  return (
+    <>
+      <Dropzone title="Drop the revised DPR here" busy={upload.isPending} busyLabel={DPR_CHECKING}
+        error={uploadErrorText(upload)} onFile={(file) => send(file)} />
+      <DprMismatchDialog flow={mismatch} busy={upload.isPending}
+        onProceed={() => mismatch.pending && send(mismatch.pending.file, true)} />
+    </>
+  );
 }
 
 /** The BD approves (or declines) the customer's own request. */

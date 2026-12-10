@@ -9,6 +9,8 @@ import { ErrorState, Loading } from '../../ui/States';
 import { useMToast } from '../../ui/Toast';
 import './CustomerPage.css';
 import { ServiceIcon } from '../../ui/ServiceIcon';
+import { uploadErrorText, useNameMismatchFlow } from '@/lib/dprMismatch';
+import DprMismatchModal from '../../components/DprMismatchModal';
 
 const kb = (bytes: number) => `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
 
@@ -37,12 +39,20 @@ function DocumentCard({ bdId, personId, service }: { bdId: string; personId: str
   const s = STATE[state];
   const canUpload = state === 'needed' || state === 'rejected';
 
+  // A DPR not in the customer's name: asked "analyse it anyway?" (lib/dprMismatch).
+  const mismatch = useNameMismatchFlow();
+  const send = (file: File, acceptNameMismatch = false) =>
+    upload.mutate({ code: service.code, file, acceptNameMismatch }, {
+      onSuccess: (res) => { mismatch.close(); toast.success(bdUploadMessage(service, res, eta)); },
+      onError: (e) => { mismatch.catch(file, e); },
+    });
   const onFile = (file: File | undefined) => {
     if (!file || upload.isPending) return;
     const p = fileProblem(file, limits);
     setProblem(p);
-    if (!p) upload.mutate({ code: service.code, file }, { onSuccess: (res) => toast.success(bdUploadMessage(service, res, eta)) });
+    if (!p) send(file);
   };
+  const uploadError = uploadErrorText(upload);
   const onDrop = (e: DragEvent) => { e.preventDefault(); setDrag(false); onFile(e.dataTransfer.files?.[0]); };
 
   return (
@@ -76,7 +86,9 @@ function DocumentCard({ bdId, personId, service }: { bdId: string; personId: str
           <p className="cp-hint">{formatsLabel(limits.allowed_types)} · up to {sizeLabel(limits.max_bytes)}</p>
         </>
       )}
-      {(problem || upload.isError) && <p className="cp-err">{problem ?? upload.error?.message}</p>}
+      {(problem || uploadError) && <p className="cp-err">{problem ?? uploadError}</p>}
+      <DprMismatchModal flow={mismatch} busy={upload.isPending} bd={{ bdId, personId }}
+        onProceed={() => mismatch.pending && send(mismatch.pending.file, true)} />
 
       {service.document && (
         <DocViewer path={viewing ? documentPath(bdId, personId, service.code) : null} name={service.document.name}

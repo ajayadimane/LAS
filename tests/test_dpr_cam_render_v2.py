@@ -453,3 +453,15 @@ def test_the_stress_box_says_whether_you_could_still_repay():
     assert "so you would still be able to repay." in ok
     assert ok.endswith("Your biggest risk is your selling price.")
     assert "would struggle to pay your instalments" in _stress_text(stress("0.95"))
+
+
+def test_the_cover_says_when_the_dpr_did_not_name_the_customer():
+    """A DPR analysed at the uploader's request (user, 2026-12-10)."""
+    plain = _result()
+    overridden = _result(
+        name_override={"by_role": "customer", "at": "2026-12-10T10:00:00+05:30"}
+    )
+    note = "does not mention the registered customer"
+    assert note not in render_cam_report_html(_snap(plain), result=plain)
+    html = render_cam_report_html(_snap(overridden), result=overridden)
+    assert note in html and "request of the customer on 10 Dec 2026" in html

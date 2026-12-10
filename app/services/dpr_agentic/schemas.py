@@ -225,3 +225,8 @@ class AnalysisResult(BaseModel):
     # (financial_calc.calculation_versions()), for Annexure G. None for a
     # result stored before 2026-11-25 -- never filled from current code.
     calculation_versions: dict[str, str] | None = None
+    # The DPR does not name the customer's registered name and was analysed
+    # at the uploader's request (user, 2026-12-10): {"by_role": "customer" |
+    # "bd", "at": ISO time}. Stamped by report_store.store_report from the
+    # run (migration 019); None when the name matched, or before 2026-12-10.
+    name_override: dict | None = None

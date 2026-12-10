@@ -21,6 +21,7 @@
 .an-badge.amber { background: #fdf0dc; border-color: #f4d7a8; color: #92400e; }
 
 .an-divider { height: 1px; background: #e2e8e5; margin: 16px 0; }
+.an-override { margin: 0 0 16px; padding: 10px 12px; border-left: 3px solid #e0a100; border-radius: 8px; background: #fff4db; color: #7a4b00; font-size: 13px; line-height: 1.45; }
 
 .an-title { font-size: 14px; font-weight: 600; color: #111827; }
 .an-title-row { display: flex; align-items: baseline; justify-content: space-between; margin: 18px 0 10px; }

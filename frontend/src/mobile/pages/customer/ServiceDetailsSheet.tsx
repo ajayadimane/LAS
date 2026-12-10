@@ -20,6 +20,8 @@ import { useMToast } from '../../ui/Toast';
 import { useSheet } from '../../ui/useSheet';
 import './ServiceDetailsSheet.css';
 import { ServiceIcon } from '../../ui/ServiceIcon';
+import { readNameMismatch, useNameMismatchFlow } from '@/lib/dprMismatch';
+import DprMismatchModal from '../../components/DprMismatchModal';
 
 /* ---------- icons ---------- */
 type P = SVGProps<SVGSVGElement>;
@@ -94,6 +96,18 @@ function useDocumentUpload(s: CustomerService) {
   const limits = useUploadLimits();
   const etaMinutes = useReportEtaMinutes();
   const [problem, setProblem] = useState<string | null>(null);
+  // A DPR not in my name: asked "analyse it anyway?" (lib/dprMismatch).
+  const mismatch = useNameMismatchFlow();
+  const sendAnalysed = (file: File, acceptNameMismatch = false) =>
+    analysed.mutate({ code: s.code, file, acceptNameMismatch }, {
+      onSuccess: (res) => {
+        mismatch.close();
+        const msg = customerUploadMessage(file.name, res, etaMinutes);
+        if (msg.ok) toast.success(msg.text);
+        else toast.warning(msg.text);
+      },
+      onError: (e) => { mismatch.catch(file, e); },
+    });
   const onFile = (file: File | undefined) => {
     if (!file) return;
     const bad = fileProblem(file, limits);
@@ -103,16 +117,14 @@ function useDocumentUpload(s: CustomerService) {
       plain.mutate({ code: s.code, file }, { onSuccess: () => toast.success(customerUploadMessage(file.name, null, etaMinutes).text) });
       return;
     }
-    analysed.mutate({ code: s.code, file }, {
-      onSuccess: (res) => {
-        const msg = customerUploadMessage(file.name, res, etaMinutes);
-        if (msg.ok) toast.success(msg.text);
-        else toast.warning(msg.text);
-      },
-    });
+    sendAnalysed(file);
   };
-  const error = problem ?? (upload.isError ? errorText(upload.error) : null);
-  return { upload, onFile, error, limits };
+  const error = problem ?? (upload.isError && !readNameMismatch(upload.error) ? errorText(upload.error) : null);
+  const mismatchModal = (
+    <DprMismatchModal flow={mismatch} busy={analysed.isPending}
+      onProceed={() => mismatch.pending && sendAnalysed(mismatch.pending.file, true)} />
+  );
+  return { upload, onFile, error, limits, mismatchModal };
 }
 
 /* ---------- tabs ---------- */
@@ -177,7 +189,7 @@ function Overview({ s, go }: { s: CustomerService; go: (t: DetailTab, pick?: boo
 function Documents({ s, pickOnOpen }: { s: CustomerService; pickOnOpen: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [viewing, setViewing] = useState(false);
-  const { upload, onFile, error, limits } = useDocumentUpload(s);
+  const { upload, onFile, error, limits, mismatchModal } = useDocumentUpload(s);
   const doc = s.document;
   const can = canUploadNow(s);
   const locked = !s.requested && !can && !!doc;
@@ -219,6 +231,7 @@ function Documents({ s, pickOnOpen }: { s: CustomerService; pickOnOpen: boolean 
         </div>
       )}
       {isRejected(s) && <p className="sd-error">This document was rejected. Please upload a corrected one.</p>}
+      {mismatchModal}
       {can && (
         <button type="button" className={doc ? 'sd-replace' : 'sd-btn-primary sd-upload-btn'} disabled={busy}
           onClick={() => inputRef.current?.click()}>

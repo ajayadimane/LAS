@@ -26,6 +26,7 @@
   <div class="kicker">{{ cover.kicker }}</div>
   <h1>DPR Analysis</h1>
   <p class="lede">We checked your Detailed Project Report against {{ cover.bank }} baselines and scheme rules. This report lists what to correct before you apply.</p>
+  {% if name_override %}<p class="override-note">{{ name_override }}</p>{% endif %}
 
   <div class="facts">
     <div class="cell l"><div class="lbl">Prepared for</div><div class="val">{{ cover.prepared_for }}</div></div>

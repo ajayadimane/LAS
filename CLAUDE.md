@@ -204,6 +204,12 @@ The vendor product is **iWallet**. There is no OpenAPI spec; the contract is 13 
   a DPR and names the customer's registered name -- 409 `DPR_NAME_MISMATCH` /
   `DPR_NOT_A_DPR` / `DPR_UNREADABLE`, nothing stored or queued; dashboard and
   email intake alike (`app/services/dpr_agentic/ownership.py`, user 2026-12-01);
+  on the dashboards a `DPR_NAME_MISMATCH` is a question, not a dead end (user 2026-12-10):
+  `error.details.override` = `CONFIRM` (Pay now, or Pay later settled: "analyse anyway?",
+  yes = re-send with `accept_name_mismatch=true`) or `PAY_NOW_REQUIRED` (Pay later still owed:
+  settle the dues by QR, BA confirms via `dues/confirm` on `due_service`, then re-send);
+  the server enforces it, the run records who (`name_override_by`, migration 019), and the
+  report (summary + PDF cover) says so; email intake still refuses; `src/lib/dprMismatch.ts`;
   once queued, the dashboard counts down `DPR_REPORT_ETA_MINUTES` (30) from the
   report 403's `started_at`, and the intake mail says "ready in about 30 minutes"
   (user 2026-12-02);

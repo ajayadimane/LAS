@@ -248,6 +248,8 @@ export type ReadinessStatus =
 /** Section 17 dashboard status card -- mirrors report_http.resolve_summary(). */
 export interface ReportSummary {
   version: number;
+  /** The DPR does not name the customer; analysed at this person's request (src/lib/dprMismatch.ts). */
+  name_override?: { by_role: "customer" | "bd"; at: string | null } | null;
   readiness_status: ReadinessStatus;
   must_fix_count: number;
   should_fix_count: number;
@@ -369,14 +371,17 @@ const reportSummaryKey = (bdId: string, personId: string, code: string) =>
  * Uploads one service's document and queues its DPR analysis in the same
  * call (it replaces any earlier document). Analysis itself runs later,
  * out of band -- see useServiceReport for polling its result.
+ * `acceptNameMismatch`: "yes, analyse it anyway" to a DPR that does not name
+ * the customer (src/lib/dprMismatch.ts).
  */
 export const useUploadDocument = (bdId: string, personId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ code, file }: { code: string; file: File }) =>
+    mutationFn: ({ code, file, acceptNameMismatch }: { code: string; file: File; acceptNameMismatch?: boolean }) =>
       api.put<DocumentWithAnalysisResponse>(
         `${customerPath(bdId, personId, `services/${encodeURIComponent(code)}/document-with-analysis`)}` +
-          `&filename=${encodeURIComponent(file.name)}`,
+          `&filename=${encodeURIComponent(file.name)}` +
+          (acceptNameMismatch ? "&accept_name_mismatch=true" : ""),
         file,
       ),
     onSuccess: (_res, { code }) => {

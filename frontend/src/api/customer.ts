@@ -69,13 +69,15 @@ export const useRequestServices = () => {
   });
 };
 
-/** Upload and queue its DPR analysis (DPR Reanalysis' revised DPR). */
+/** Upload and queue its DPR analysis (DPR Reanalysis' revised DPR). `acceptNameMismatch`: "yes, analyse
+ * it anyway" to a DPR that does not name me (src/lib/dprMismatch.ts). */
 export const useUploadMyDocumentForAnalysis = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ code, file }: { code: string; file: File }) =>
+    mutationFn: ({ code, file, acceptNameMismatch }: { code: string; file: File; acceptNameMismatch?: boolean }) =>
       api.put<DocumentWithAnalysisResponse>(
-        `customer/services/${encodeURIComponent(code)}/document-with-analysis?filename=${encodeURIComponent(file.name)}`,
+        `customer/services/${encodeURIComponent(code)}/document-with-analysis?filename=${encodeURIComponent(file.name)}` +
+          (acceptNameMismatch ? "&accept_name_mismatch=true" : ""),
         file,
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["customer"] }),

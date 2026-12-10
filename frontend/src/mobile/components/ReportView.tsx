@@ -26,6 +26,7 @@ import versionIcon from '../images/version_icon.png';
 import pdfIcon from '../images/pdf_icon.png';
 import annexuresIcon from '../images/view_annexures_icon.png';
 import './ReportView.css';
+import { nameOverrideNote } from '@/lib/dprMismatch';
 
 /**
  * A service's DPR analysis report in the colleague's design, on the real
@@ -151,6 +152,8 @@ function ReportBody({ summary, title, pdfPath, annexures, showAnnexures, onToggl
       )}
 
       <div className="an-divider" />
+
+      {nameOverrideNote(s.name_override) && <p className="an-override">{nameOverrideNote(s.name_override)}</p>}
 
       <h3 className="an-title">Correction Summary</h3>
       <div className="an-summary">

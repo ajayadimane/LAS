@@ -16,6 +16,8 @@ import { inr } from "@/lib/format";
 import { gstText, paidMode } from "@/lib/pricing";
 import { serviceIcon } from "@/lib/serviceIcons";
 import { DPR_CHECKING, acceptAttr, fileProblem, formatsLabel, sizeLabel, useUploadLimits } from "@/lib/uploads";
+import { uploadErrorText, useNameMismatchFlow } from "@/lib/dprMismatch";
+import { DprMismatchDialog } from "@/components/DprMismatchDialog";
 
 /**
  * Everything about one of the customer's own services in one place: what was
@@ -37,6 +39,17 @@ export function useServiceDocument(s: CustomerService) {
   const [opening, setOpening] = useState(false);
   const limits = useUploadLimits();
   const etaMinutes = useReportEtaMinutes();
+  // A DPR not in my name: asked "analyse it anyway?" (src/lib/dprMismatch.ts).
+  const mismatch = useNameMismatchFlow();
+  const sendAnalysed = (file: File, acceptNameMismatch = false) =>
+    analysed.mutate({ code: s.code, file, acceptNameMismatch }, {
+      onSuccess: (res) => {
+        mismatch.close();
+        const msg = customerUploadMessage(file.name, res, etaMinutes);
+        toast(msg.text, msg.ok ? "success" : "default");
+      },
+      onError: (e) => { mismatch.catch(file, e); },
+    });
   const onFile = (file: File | undefined) => {
     if (!file) return;
     const problem = fileProblem(file, limits);
@@ -48,12 +61,7 @@ export function useServiceDocument(s: CustomerService) {
       plain.mutate({ code: s.code, file }, { onSuccess: () => toast(customerUploadMessage(file.name, null, etaMinutes).text, "success") });
       return;
     }
-    analysed.mutate({ code: s.code, file }, {
-      onSuccess: (res) => {
-        const msg = customerUploadMessage(file.name, res, etaMinutes);
-        toast(msg.text, msg.ok ? "success" : "default");
-      },
-    });
+    sendAnalysed(file);
   };
   const view = async () => {
     setOpening(true);
@@ -65,11 +73,15 @@ export function useServiceDocument(s: CustomerService) {
       setOpening(false);
     }
   };
-  return { upload, onFile, opening, view };
+  const mismatchDialog = (
+    <DprMismatchDialog flow={mismatch} busy={analysed.isPending}
+      onProceed={() => mismatch.pending && sendAnalysed(mismatch.pending.file, true)} />
+  );
+  return { upload, onFile, opening, view, mismatchDialog };
 }
 
 export function UploadButton({ service, className, label = "Upload" }: { service: CustomerService; className?: string; label?: string }) {
-  const { upload, onFile } = useServiceDocument(service);
+  const { upload, onFile, mismatchDialog } = useServiceDocument(service);
   const limits = useUploadLimits();
   return (
     <span className="inline-flex flex-col gap-1">
@@ -79,7 +91,8 @@ export function UploadButton({ service, className, label = "Upload" }: { service
         <input type="file" accept={acceptAttr(limits.allowed_types)} className="sr-only" disabled={upload.isPending}
           onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
       </label>
-      {upload.isError && <span className="text-xs text-destructive">{upload.error.message}</span>}
+      {uploadErrorText(upload) && <span className="text-xs text-destructive">{uploadErrorText(upload)}</span>}
+      {mismatchDialog}
     </span>
   );
 }

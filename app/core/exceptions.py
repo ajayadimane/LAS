@@ -205,27 +205,30 @@ class AppError(Exception):
     """A refusal of ours (not the vendor's), sent in the same `{"error": ...}`
     shape as vendor errors so the dashboard handles both alike."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(
+        self, status: int, code: str, message: str, details: dict | None = None
+    ) -> None:
         self.status = status
         self.code = code
         self.message = message
+        # Extra machine-readable facts for the dashboard, sent as
+        # `error.details` (only when given).
+        self.details = details
         super().__init__(message)
 
 
 async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
     logger.info("app_error status=%s code=%s", exc.status, exc.code)
-    return JSONResponse(
-        status_code=exc.status,
-        content={
-            "error": {
-                "status": exc.status,
-                "code": exc.code,
-                "message": exc.message,
-                "transaction_id": None,
-                "correlation_id": None,
-            }
-        },
-    )
+    error = {
+        "status": exc.status,
+        "code": exc.code,
+        "message": exc.message,
+        "transaction_id": None,
+        "correlation_id": None,
+    }
+    if exc.details is not None:
+        error["details"] = exc.details
+    return JSONResponse(status_code=exc.status, content={"error": error})
 
 
 def register_exception_handlers(app: FastAPI) -> None:

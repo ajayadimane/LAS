@@ -22,6 +22,8 @@ import scannerIcon from '../images/scanner_icon.png';
 import payLaterIcon from '../images/pay_later_icon.png';
 import './FollowUps.css';
 import '../pages/customer/ServicePayModal.css';
+import { readNameMismatch, useNameMismatchFlow } from '@/lib/dprMismatch';
+import DprMismatchModal from './DprMismatchModal';
 
 /*
  * "What's next after DPR Analysis?" -- the mobile twin of the web
@@ -280,9 +282,19 @@ function BdUpload({ bdId, personId, service }: { bdId: string; personId: string;
   const upload = useUploadDocument(bdId, personId);
   const toast = useMToast();
   const eta = useReportEtaMinutes();
+  const mismatch = useNameMismatchFlow();
+  const send = (file: File, acceptNameMismatch = false) =>
+    upload.mutate({ code: service.code, file, acceptNameMismatch }, {
+      onSuccess: (res) => { mismatch.close(); toast.success(bdUploadMessage(service, res, eta)); },
+      onError: (e) => { mismatch.catch(file, e); },
+    });
   return (
-    <UploadButton busy={upload.isPending} error={upload.isError ? errorText(upload.error) : null}
-      onFile={(file) => upload.mutate({ code: service.code, file }, { onSuccess: (res) => toast.success(bdUploadMessage(service, res, eta)) })} />
+    <>
+      <UploadButton busy={upload.isPending} error={upload.isError && !readNameMismatch(upload.error) ? errorText(upload.error) : null}
+        onFile={(file) => send(file)} />
+      <DprMismatchModal flow={mismatch} busy={upload.isPending} bd={{ bdId, personId }}
+        onProceed={() => mismatch.pending && send(mismatch.pending.file, true)} />
+    </>
   );
 }
 
@@ -290,15 +302,24 @@ function MyUpload({ service }: { service: CustomerService }) {
   const upload = useUploadMyDocumentForAnalysis();
   const toast = useMToast();
   const eta = useReportEtaMinutes();
+  const mismatch = useNameMismatchFlow();
+  const send = (file: File, acceptNameMismatch = false) =>
+    upload.mutate({ code: service.code, file, acceptNameMismatch }, {
+      onSuccess: (res) => {
+        mismatch.close();
+        const msg = customerUploadMessage(file.name, res, eta);
+        if (msg.ok) toast.success(msg.text);
+        else toast.warning(msg.text);
+      },
+      onError: (e) => { mismatch.catch(file, e); },
+    });
   return (
-    <UploadButton busy={upload.isPending} error={upload.isError ? errorText(upload.error) : null}
-      onFile={(file) => upload.mutate({ code: service.code, file }, {
-        onSuccess: (res) => {
-          const msg = customerUploadMessage(file.name, res, eta);
-          if (msg.ok) toast.success(msg.text);
-          else toast.warning(msg.text);
-        },
-      })} />
+    <>
+      <UploadButton busy={upload.isPending} error={upload.isError && !readNameMismatch(upload.error) ? errorText(upload.error) : null}
+        onFile={(file) => send(file)} />
+      <DprMismatchModal flow={mismatch} busy={upload.isPending}
+        onProceed={() => mismatch.pending && send(mismatch.pending.file, true)} />
+    </>
   );
 }
 

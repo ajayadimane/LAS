@@ -9,6 +9,11 @@ The name rule is deliberately "name only" (user's choice): a matching mobile
 number or address is not enough. Known cost: a DPR written only in a firm's
 name, or with the name only in a regional script, is refused.
 
+A name mismatch on a dashboard upload is not final (user, 2026-12-10): a
+customer who paid now (or settled a Pay later) may confirm they want this DPR
+analysed anyway (`allow_name_mismatch`); the caller decides who may, and the
+run records it. Unreadable / not-a-DPR refusals are always final.
+
 Reading reuses document_input.prepare_document() -- the same parse, targeted
 Gemini-vision OCR and classification the worker runs -- with the worker's OCR
 cache, so a scanned DPR is OCR'd once, here, and the worker reuses the text.
@@ -233,11 +238,14 @@ async def validate_dpr_upload(
     gemini,
     engine=None,
     liteparse=None,
-) -> None:
+    allow_name_mismatch: bool = False,
+) -> NameMatch | None:
     """Refuse (DprNotAcceptedError) a DPR that cannot be read, is not a DPR,
-    or does not mention the customer's registered name. Returns None when
-    the DPR is accepted. DprCheckUnavailableError (503) when the check itself
-    cannot run (reader or OCR down): not the file's fault, and never a pass."""
+    or does not mention the customer's registered name. Returns how the name
+    matched when the DPR is accepted (None when the check is turned off);
+    `found=False` only when `allow_name_mismatch` let a mismatch through.
+    DprCheckUnavailableError (503) when the check itself cannot run (reader
+    or OCR down): not the file's fault, and never a pass."""
     import hashlib
 
     from .document_input import (
@@ -249,7 +257,7 @@ async def validate_dpr_upload(
     from .gemini import GeminiAgentError
 
     if not settings.dpr_upload_ownership_check:
-        return
+        return None
     if gemini is None:
         gemini = _NoOcr()
     sha = hashlib.sha256(data).hexdigest()
@@ -326,6 +334,13 @@ async def validate_dpr_upload(
         ) from None
 
     match = name_in_document(first_name, last_name, prepared.pages)
+    if not match.found and allow_name_mismatch:
+        logger.info(
+            "dpr_upload_name_override person_id=%s confidence=%.2f",
+            person_id,
+            prepared.confidence,
+        )
+        return NameMatch(False, "override")
     if not match.found:
         name = registered_name(first_name, last_name)
         raise refuse(
@@ -342,6 +357,7 @@ async def validate_dpr_upload(
         prepared.confidence,
         len(prepared.vision_pages),
     )
+    return match
 
 
 class _NoOcr:

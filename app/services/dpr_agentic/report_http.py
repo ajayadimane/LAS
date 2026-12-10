@@ -264,6 +264,9 @@ async def resolve_summary(
     ratios = snapshot.financial_ratios
     return {
         "version": resolved_version,
+        # The DPR does not name the customer; analysed at the uploader's
+        # request (user, 2026-12-10). None when the name matched.
+        "name_override": report.name_override,
         "readiness_status": ra.status.value,
         "must_fix_count": priority_counts["must_fix"],
         "should_fix_count": priority_counts["should_fix"],
